@@ -253,6 +253,7 @@ func (a *App) start(opt capture.Options) string {
 		a.mu.Unlock()
 		if err != nil {
 			runtime.EventsEmit(a.ctx, "capture-error", err.Error())
+			return // don't let "stopped" clobber the error message
 		}
 		runtime.EventsEmit(a.ctx, "capture-stopped", srcLabel(opt))
 	}()
