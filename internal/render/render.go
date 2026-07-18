@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -19,18 +18,10 @@ import (
 var useColor = os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
 
 // MaxBody caps how many bytes of a decoded payload / raw body the TERMINAL prints
-// (the JSONL log is always full). 0 = unlimited. Default from NETSCOPE_MAX_JSON.
-// The `-full` flag sets this to 0. Ciphertext hex stays short regardless.
-var MaxBody = envInt("NETSCOPE_MAX_JSON", 2000)
-
-func envInt(k string, def int) int {
-	if v := os.Getenv(k); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			return n
-		}
-	}
-	return def
-}
+// (the JSONL log is always full). 0 = unlimited. Set by main from config (which resolves
+// NETSCOPE_MAX_JSON / NETSCOPE_FULL after .env is loaded) and the -full flag. Ciphertext
+// hex stays short regardless.
+var MaxBody = 2000
 
 func c(code, s string) string {
 	if !useColor {

@@ -29,10 +29,6 @@ func main() {
 	full := flag.Bool("full", false, "print full payloads in the terminal (no truncation)")
 	flag.Parse()
 
-	if *full {
-		render.MaxBody = 0
-	}
-
 	cfg, err := config.Load(*envPath, *cfgPath)
 	if err != nil {
 		die("config: %v", err)
@@ -42,6 +38,10 @@ func main() {
 	setIf(&cfg.PcapFile, *pcapFile)
 	setIf(&cfg.BPF, *bpf)
 	setIf(&cfg.LogDir, *logDir)
+	render.MaxBody = cfg.MaxBody // resolved from .env (NETSCOPE_FULL / NETSCOPE_MAX_JSON)
+	if *full {
+		render.MaxBody = 0
+	}
 
 	if cfg.Iface == "" && cfg.PcapFile == "" {
 		die("no source: set NETSCOPE_IFACE/NETSCOPE_PCAP in .env, or pass -i/-r")

@@ -21,13 +21,14 @@ type Config struct {
 	LogDir     string
 	Profile    string
 	Analyzers  bool
+	MaxBody    int // terminal payload cap in bytes; 0 = unlimited (NETSCOPE_FULL / NETSCOPE_MAX_JSON)
 	HMS        profile.HMSConfig
 }
 
 // Load returns the resolved config. envPath defaults to ".env"; jsonPath to "config.json".
 // Missing files are fine — they're simply skipped.
 func Load(envPath, jsonPath string) (Config, error) {
-	cfg := Config{ServerPort: 3030, LogDir: "logs", Profile: "hms", Analyzers: true}
+	cfg := Config{ServerPort: 3030, LogDir: "logs", Profile: "hms", Analyzers: true, MaxBody: 2000}
 
 	// 1) config.json underlay (optional)
 	if jsonPath == "" {
@@ -90,6 +91,14 @@ func Load(envPath, jsonPath string) (Config, error) {
 		if json.Unmarshal([]byte(v), &m) == nil {
 			cfg.HMS.PlatformKeys = m
 		}
+	}
+	if v := os.Getenv("NETSCOPE_MAX_JSON"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.MaxBody = n
+		}
+	}
+	if v := os.Getenv("NETSCOPE_FULL"); v == "1" || strings.EqualFold(v, "true") {
+		cfg.MaxBody = 0 // full wins over any byte cap
 	}
 	return cfg, nil
 }
