@@ -1,0 +1,126 @@
+package profile
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"netscope/internal/core"
+)
+
+// Golden test against a REAL request/response captured from the HMS backend
+// (docs/response-localization/localhost.har), decrypted here with the real keys.
+// The fixture carries the SECRET_KEY, so testdata/golden.json is gitignored and the
+// test skips when it is absent. Regenerate it with the node snippet in README.
+type fixture struct {
+	SecretKey    string            `json:"secretKey"`
+	PlatformKeys map[string]string `json:"platformKeys"`
+	Vectors      []struct {
+		Name                 string            `json:"name"`
+		ReqHeaders           map[string]string `json:"reqHeaders"`
+		ReqBody              string            `json:"reqBody"`
+		RespBody             string            `json:"respBody"`
+		ExpectRequestInner   any               `json:"expectRequestInner"`
+		ExpectResponseHasKey string            `json:"expectResponseHasKey"`
+	} `json:"vectors"`
+}
+
+func lastJSONLayer(ls []core.Layer) (core.Layer, bool) {
+	for i := len(ls) - 1; i >= 0; i-- {
+		if ls[i].Kind == "json" {
+			return ls[i], true
+		}
+	}
+	return core.Layer{}, false
+}
+
+func TestHMSGolden(t *testing.T) {
+	path := filepath.Join("testdata", "golden.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Skipf("no fixture at %s (run the README generator): %v", path, err)
+	}
+	var fx fixture
+	if err := json.Unmarshal(raw, &fx); err != nil {
+		t.Fatalf("bad fixture: %v", err)
+	}
+	p := NewHMS(HMSConfig{SecretKey: fx.SecretKey, PlatformKeys: fx.PlatformKeys})
+
+	for _, v := range fx.Vectors {
+		t.Run(v.Name, func(t *testing.T) {
+			h := http.Header{}
+			for k, val := range v.ReqHeaders {
+				h.Set(k, val)
+			}
+			ex := &core.Exchange{ReqHeaders: h, ReqBody: []byte(v.ReqBody), RespBody: []byte(v.RespBody)}
+			p.Decode(ex)
+
+			// Request inner payload must match the real decrypted body.
+			if v.ExpectRequestInner != nil {
+				l, ok := lastJSONLayer(ex.ReqLayers)
+				if !ok {
+					t.Fatalf("no decoded request JSON layer; got %d layers", len(ex.ReqLayers))
+				}
+				if !jsonEqual(l.JSON, v.ExpectRequestInner) {
+					t.Fatalf("request payload mismatch:\n got: %s\nwant: %s", mustJSON(l.JSON), mustJSON(v.ExpectRequestInner))
+				}
+			}
+			// Response payload must decrypt and contain the expected top-level key.
+			if v.ExpectResponseHasKey != "" {
+				l, ok := lastJSONLayer(ex.RespLayers)
+				if !ok {
+					t.Fatalf("no decoded response JSON layer; got %d layers", len(ex.RespLayers))
+				}
+				m, ok := l.JSON.(map[string]any)
+				if !ok || func() bool { _, has := m[v.ExpectResponseHasKey]; return !has }() {
+					t.Fatalf("response payload missing key %q; got keys %v", v.ExpectResponseHasKey, keysOf(l.JSON))
+				}
+			}
+		})
+	}
+}
+
+// TestECBRepeatedBlocks is a self-contained unit check for the ECB-weakness detector:
+// two identical 16-byte plaintext blocks under ECB produce a repeated ciphertext block.
+func TestECBRepeatedBlocks(t *testing.T) {
+	// 32 identical plaintext bytes -> after our decrypt path we only inspect ciphertext,
+	// so build ciphertext by encrypting; but the detector runs on base64 ciphertext.
+	// Craft base64 of two identical 16-byte blocks:
+	block := make([]byte, 16)
+	for i := range block {
+		block[i] = 0xAB
+	}
+	dup := append(append([]byte{}, block...), block...)
+	b64 := base64.StdEncoding.EncodeToString(dup)
+	total, repeated := ecbRepeatedBlocks(b64)
+	if total != 2 || repeated != 1 {
+		t.Fatalf("want total=2 repeated=1, got total=%d repeated=%d", total, repeated)
+	}
+}
+
+func jsonEqual(a, b any) bool {
+	// Normalize through JSON so numeric/type quirks line up.
+	na, nb := mustJSON(a), mustJSON(b)
+	var va, vb any
+	_ = json.Unmarshal([]byte(na), &va)
+	_ = json.Unmarshal([]byte(nb), &vb)
+	return reflect.DeepEqual(va, vb)
+}
+
+func mustJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+func keysOf(v any) []string {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	ks := make([]string, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	return ks
+}

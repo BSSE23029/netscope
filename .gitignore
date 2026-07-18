@@ -1,0 +1,9 @@
+# Secrets & captured data — never commit
+config.json
+internal/profile/testdata/golden.json
+logs/
+*.pcap
+
+# Go build
+/netscope
+/replay
