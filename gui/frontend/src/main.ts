@@ -55,6 +55,7 @@ app.innerHTML = `
       <button id="start" class="pill primary">Start</button>
       <button id="stop" class="pill" disabled>Stop</button>
       <button id="open" class="pill ghost">Open .pcap</button>
+      <button id="settings" class="pill ghost">⚙ Settings</button>
       <span class="spacer"></span>
       <input id="search" class="pill search" placeholder="filter path / method / status" />
       <span id="status" class="status-dot"><i></i><span id="statusText">idle</span></span>
@@ -69,6 +70,23 @@ app.innerHTML = `
     <section class="detail" id="detail">
       <div class="tab-body"><div class="empty">Select a request to inspect its layers.</div></div>
     </section>
+  </div>
+  <div class="modal" id="modal" hidden>
+    <div class="card">
+      <div class="card-title">Settings</div>
+      <p class="hint">Stored in <code>~/.netscope/config.json</code> — no .env or rebuild needed.</p>
+      <label>Interface<input id="s-iface" class="pill" placeholder="lo0 / en0" /></label>
+      <label>Server port<input id="s-port" class="pill" placeholder="3030" /></label>
+      <label>SECRET_KEY<input id="s-secret" class="pill" placeholder="backend SECRET_KEY" /></label>
+      <label>Platform keys (JSON: "Name|Version" → key)
+        <textarea id="s-pkeys" class="area" spellcheck="false" placeholder='{"Web_App|1.0.0":"UBS_DEV"}'></textarea></label>
+      <label class="row-check"><input type="checkbox" id="s-analyzers" /> Run security analyzers</label>
+      <div class="card-actions">
+        <button id="s-cancel" class="pill ghost">Cancel</button>
+        <button id="s-save" class="pill primary">Save</button>
+      </div>
+      <div id="s-err" class="hint err"></div>
+    </div>
   </div>`;
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -237,6 +255,50 @@ $("open").addEventListener("click", async () => {
 });
 searchEl.addEventListener("input", () => { filter = searchEl.value.trim(); rerenderList(); });
 
+// ---- settings modal ----
+let cur: any = {};
+function openSettings() {
+  ($("s-iface") as HTMLInputElement).value = cur.iface || "";
+  ($("s-port") as HTMLInputElement).value = cur.serverPort || 3030;
+  ($("s-secret") as HTMLInputElement).value = cur.secretKey || "";
+  ($("s-pkeys") as HTMLTextAreaElement).value = JSON.stringify(cur.platformKeys || {}, null, 2);
+  ($("s-analyzers") as HTMLInputElement).checked = cur.analyzers !== false;
+  $("s-err").textContent = "";
+  ($("modal") as HTMLElement).hidden = false;
+}
+function closeSettings() { ($("modal") as HTMLElement).hidden = true; }
+$("settings").addEventListener("click", openSettings);
+$("s-cancel").addEventListener("click", closeSettings);
+$("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeSettings(); });
+$("s-save").addEventListener("click", async () => {
+  let pkeys: Record<string, string> = {};
+  const raw = ($("s-pkeys") as HTMLTextAreaElement).value.trim();
+  if (raw) {
+    try { pkeys = JSON.parse(raw); } catch { $("s-err").textContent = "Platform keys must be valid JSON."; return; }
+  }
+  const input = {
+    iface: ($("s-iface") as HTMLInputElement).value.trim(),
+    serverPort: parseInt(($("s-port") as HTMLInputElement).value, 10) || 3030,
+    secretKey: ($("s-secret") as HTMLInputElement).value.trim(),
+    platformKeys: pkeys,
+    analyzers: ($("s-analyzers") as HTMLInputElement).checked,
+  };
+  const err = await App()?.SaveConfig(input);
+  if (err) { $("s-err").textContent = err; return; }
+  closeSettings();
+  refreshSettings();
+});
+function refreshSettings() {
+  App()?.GetSettings().then((s: any) => {
+    cur = s;
+    ifaceEl.value = s.iface || "";
+    $("schema").textContent = "v" + s.schemaVersion;
+    const where = s.userCfgSet ? "settings" : (s.envPath || "");
+    if (s.hasKeys) statusText.textContent = "idle · keys loaded" + (where ? " (" + (s.userCfgSet ? "saved settings" : where) + ")" : "");
+    else statusText.textContent = "no keys — open ⚙ Settings to add SECRET_KEY + platform keys";
+  });
+}
+
 // ---- splitter (fluid resize) ----
 (() => {
   const sp = $("splitter"), list = document.querySelector(".list") as HTMLElement, det = detailEl;
@@ -261,14 +323,8 @@ function wire() {
   rt().EventsOn("capture-stopped", () => setRunning(false, "stopped"));
   rt().EventsOn("capture-error", (m: string) => { setRunning(false, "error: " + m); });
 
-  App()?.GetSettings().then((s: any) => {
-    ifaceEl.value = s.iface || "";
-    $("schema").textContent = "v" + s.schemaVersion;
-    setRunning(!!s.running, s.running ? "capturing" : "idle");
-    if (!s.envPath) statusText.textContent = "no .env found — type an iface to capture (keys needed to decode)";
-    else if (!s.hasKeys) statusText.textContent = "loaded " + s.envPath + " (no keys — bodies won't decode)";
-    else statusText.textContent = "idle · keys loaded";
-  });
+  App()?.GetSettings().then((s: any) => setRunning(!!s.running, s.running ? "capturing" : "idle"));
+  refreshSettings();
   App()?.LoadHistory("", 500).then((hist: Exchange[]) => {
     (hist || []).forEach(addRow);
   });

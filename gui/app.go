@@ -22,9 +22,10 @@ import (
 // App is the Wails-bound backend. Its exported methods are callable from JS as
 // window.go.main.App.*, and it pushes "exchange" / "capture-*" events to the UI.
 type App struct {
-	ctx     context.Context
-	cfg     config.Config
-	envPath string
+	ctx        context.Context
+	cfg        config.Config
+	envPath    string
+	userCfgSet bool
 
 	mu      sync.Mutex
 	running bool
@@ -42,6 +43,89 @@ func (a *App) startup(ctx context.Context) {
 	if cfg, err := config.Load(envPath, jsonPath); err == nil {
 		a.cfg = cfg
 	}
+	a.loadUserConfig() // ~/.netscope/config.json (entered via Settings) overrides .env
+}
+
+// userConfigPath is where the in-app Settings persist — the app's own dir, NOT a
+// TCC-protected location like ~/Documents (which a built .app often can't read).
+func userConfigPath() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".netscope", "config.json")
+}
+
+func (a *App) loadUserConfig() {
+	b, err := os.ReadFile(userConfigPath())
+	if err != nil {
+		return
+	}
+	var u struct {
+		Iface      string            `json:"iface"`
+		ServerPort int               `json:"serverPort"`
+		Profile    string            `json:"profile"`
+		Analyzers  *bool             `json:"analyzers"`
+		HMS        profile.HMSConfig `json:"hms"`
+	}
+	if json.Unmarshal(b, &u) != nil {
+		return
+	}
+	if u.Iface != "" {
+		a.cfg.Iface = u.Iface
+	}
+	if u.ServerPort > 0 {
+		a.cfg.ServerPort = u.ServerPort
+	}
+	if u.Profile != "" {
+		a.cfg.Profile = u.Profile
+	}
+	if u.Analyzers != nil {
+		a.cfg.Analyzers = *u.Analyzers
+	}
+	if u.HMS.SecretKey != "" {
+		a.cfg.HMS.SecretKey = u.HMS.SecretKey
+	}
+	if u.HMS.PlatformKeys != nil {
+		a.cfg.HMS.PlatformKeys = u.HMS.PlatformKeys
+	}
+	a.userCfgSet = true
+}
+
+// ConfigInput is what the Settings panel sends.
+type ConfigInput struct {
+	Iface        string            `json:"iface"`
+	ServerPort   int               `json:"serverPort"`
+	SecretKey    string            `json:"secretKey"`
+	PlatformKeys map[string]string `json:"platformKeys"`
+	Analyzers    bool              `json:"analyzers"`
+}
+
+// SaveConfig applies the Settings and persists them to ~/.netscope/config.json. Returns ""
+// on success. Takes effect immediately for the next capture — no restart, no rebuild.
+func (a *App) SaveConfig(in ConfigInput) string {
+	a.mu.Lock()
+	a.cfg.Iface = in.Iface
+	if in.ServerPort > 0 {
+		a.cfg.ServerPort = in.ServerPort
+	}
+	a.cfg.HMS.SecretKey = in.SecretKey
+	a.cfg.HMS.PlatformKeys = in.PlatformKeys
+	a.cfg.Analyzers = in.Analyzers
+	cfg := a.cfg
+	a.mu.Unlock()
+
+	blob := map[string]any{
+		"iface": cfg.Iface, "serverPort": cfg.ServerPort,
+		"profile": cfg.Profile, "analyzers": cfg.Analyzers,
+		"hms": map[string]any{"secretKey": cfg.HMS.SecretKey, "platformKeys": cfg.HMS.PlatformKeys},
+	}
+	b, _ := json.MarshalIndent(blob, "", "  ")
+	if err := os.MkdirAll(filepath.Dir(userConfigPath()), 0o700); err != nil {
+		return err.Error()
+	}
+	if err := os.WriteFile(userConfigPath(), b, 0o600); err != nil {
+		return err.Error()
+	}
+	a.userCfgSet = true
+	return ""
 }
 
 // locateConfig finds .env / config.json regardless of the app's working directory — a built
@@ -92,16 +176,19 @@ func (a *App) shutdown(context.Context) { a.Stop() }
 
 // Settings the UI reads on load.
 type Settings struct {
-	Iface         string `json:"iface"`
-	ServerPort    int    `json:"serverPort"`
-	BPF           string `json:"bpf"`
-	Profile       string `json:"profile"`
-	Analyzers     bool   `json:"analyzers"`
-	LogDir        string `json:"logDir"`
-	SchemaVersion int    `json:"schemaVersion"`
-	HasKeys       bool   `json:"hasKeys"`
-	EnvPath       string `json:"envPath"`
-	Running       bool   `json:"running"`
+	Iface         string            `json:"iface"`
+	ServerPort    int               `json:"serverPort"`
+	BPF           string            `json:"bpf"`
+	Profile       string            `json:"profile"`
+	Analyzers     bool              `json:"analyzers"`
+	LogDir        string            `json:"logDir"`
+	SchemaVersion int               `json:"schemaVersion"`
+	SecretKey     string            `json:"secretKey"`
+	PlatformKeys  map[string]string `json:"platformKeys"`
+	HasKeys       bool              `json:"hasKeys"`
+	EnvPath       string            `json:"envPath"`
+	UserCfgSet    bool              `json:"userCfgSet"`
+	Running       bool              `json:"running"`
 }
 
 func (a *App) GetSettings() Settings {
@@ -112,7 +199,8 @@ func (a *App) GetSettings() Settings {
 		Iface: a.cfg.Iface, ServerPort: a.cfg.ServerPort, BPF: a.bpf(),
 		Profile: a.cfg.Profile, Analyzers: a.cfg.Analyzers, LogDir: a.cfg.LogDir,
 		SchemaVersion: core.SchemaVersion, HasKeys: a.cfg.HMS.SecretKey != "",
-		EnvPath: a.envPath, Running: running,
+		SecretKey: a.cfg.HMS.SecretKey, PlatformKeys: a.cfg.HMS.PlatformKeys,
+		EnvPath: a.envPath, UserCfgSet: a.userCfgSet, Running: running,
 	}
 }
 

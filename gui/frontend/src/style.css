@@ -126,6 +126,21 @@ code.hex { font-family: var(--mono); font-size: 11px; color: var(--muted); displ
 /* dissection hex dump keeps its monospace grid */
 .dump { font-family: var(--mono); font-size: 11px; white-space: pre; overflow-x: auto; background: var(--fill); border-radius: 12px; padding: 12px; }
 
+/* ---------- settings modal ---------- */
+.modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.28); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 10; }
+.modal[hidden] { display: none; }
+.card { background: var(--bg); border: 1px solid var(--pill); border-radius: 22px; padding: clamp(18px, 2.4vw, 30px); width: min(520px, 100%); max-height: 90vh; overflow-y: auto; }
+.card-title { font-weight: 700; font-size: clamp(17px, 1.4vw, 21px); }
+.card .hint { color: var(--muted); font-size: 12px; margin: 6px 0 16px; }
+.card .hint code { font-family: var(--mono); }
+.card .hint.err { color: var(--fg); font-weight: 600; margin-top: 10px; }
+.card label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+.card label input.pill, .card .area { display: block; width: 100%; margin-top: 6px; color: var(--fg); }
+.card .area { font-family: var(--mono); font-size: 12px; min-height: 84px; resize: vertical; background: var(--bg); border: 1px solid var(--pill); border-radius: 16px; padding: 10px 14px; }
+.card .row-check { display: flex; align-items: center; gap: 8px; color: var(--fg); }
+.card .row-check input { width: 16px; height: 16px; }
+.card-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+
 /* ---------- responsive: stack on narrow widths ---------- */
 @media (max-width: 820px) {
   .split { flex-direction: column; }

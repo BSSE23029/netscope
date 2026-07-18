@@ -49,9 +49,15 @@ npm --prefix frontend run build && go build -o netscope-gui .
 
 ## Config
 
-Same `.env` as the CLI, loaded from the repo root — `NETSCOPE_SECRET_KEY`,
-`NETSCOPE_PLATFORM_KEYS`, `NETSCOPE_IFACE`, `NETSCOPE_SERVER_PORT`, … (see `../.env.example`).
-Without keys, the app still runs and dissects packets; encrypted bodies just won't decode.
+**Easiest: the ⚙ Settings panel in the app.** Enter the interface, server port, `SECRET_KEY`,
+and platform keys once; they persist to `~/.netscope/config.json` and take effect immediately —
+no `.env`, no rebuild. This is the recommended path for the GUI.
+
+The app also reads the CLI `.env` on startup (walking up from the executable / cwd) as defaults,
+but **a built `.app` often can't read files inside `~/Documents`** (macOS TCC restricts Documents/
+Desktop/Downloads) — which is exactly why the Settings panel writes to `~/.netscope` instead.
+Precedence: `~/.netscope/config.json` (Settings) overrides `.env`. Without keys the app still runs
+and dissects packets; encrypted bodies just won't decode.
 
 ## Structure
 
