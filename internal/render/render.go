@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,20 @@ import (
 )
 
 var useColor = os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
+
+// MaxBody caps how many bytes of a decoded payload / raw body the TERMINAL prints
+// (the JSONL log is always full). 0 = unlimited. Default from NETSCOPE_MAX_JSON.
+// The `-full` flag sets this to 0. Ciphertext hex stays short regardless.
+var MaxBody = envInt("NETSCOPE_MAX_JSON", 2000)
+
+func envInt(k string, def int) int {
+	if v := os.Getenv(k); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
+	}
+	return def
+}
 
 func c(code, s string) string {
 	if !useColor {
@@ -183,9 +198,9 @@ func writeLayers(b *strings.Builder, layers []core.Layer) {
 		case "cipher":
 			b.WriteString(indent(hexPreview(l.Text, 48), "    "))
 		case "json":
-			b.WriteString(indent(prettyJSON(l.JSON, 1600), "    "))
+			b.WriteString(indent(prettyJSON(l.JSON, MaxBody), "    "))
 		default:
-			b.WriteString(indent(truncate(l.Text, 1200), "    "))
+			b.WriteString(indent(truncate(l.Text, MaxBody), "    "))
 		}
 		b.WriteString("\n")
 	}
@@ -235,10 +250,10 @@ func prettyJSON(v any, cap int) string {
 }
 
 func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
+	if n <= 0 || len(s) <= n {
+		return s // n<=0 => unlimited (the -full flag)
 	}
-	return s[:n] + c(dim, fmt.Sprintf("\n    … (+%d bytes)", len(s)-n))
+	return s[:n] + c(dim, fmt.Sprintf("\n    … (+%d bytes — full payload in the JSONL log)", len(s)-n))
 }
 
 func indent(s, pad string) string {

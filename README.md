@@ -114,9 +114,22 @@ NSDEBUG=1 ./netscope -r cap.pcap
 
 **Config is `.env`** (loaded automatically, gitignored — it holds secrets). Everything has a
 `NETSCOPE_*` key; see `.env.example`. Flags override `.env` for one-off runs: `-i <iface>`,
-`-r <file.pcap>`, `-f <bpf>`, `-log <dir>`. `NO_COLOR=1` disables ANSI. Per-exchange JSON is
-appended to `logs/YYYYMMDD.jsonl`. (A `config.json` underlay is also accepted but redundant —
-prefer `.env`.)
+`-r <file.pcap>`, `-f <bpf>`, `-log <dir>`, `-full`. `NO_COLOR=1` disables ANSI. (A `config.json`
+underlay is also accepted but redundant — prefer `.env`.)
+
+### Seeing large payloads in full
+
+The terminal is the *glance* and truncates big bodies (`… +N bytes`); the **JSONL log is
+always complete**. Three ways to see everything:
+
+```bash
+./netscope -full                 # no terminal truncation for this run
+NETSCOPE_MAX_JSON=0 ./netscope   # same, via env (any byte cap; 0 = unlimited)
+
+# the full record is always in logs/YYYYMMDD.jsonl — inspect/search with jq:
+tail -1 logs/$(date +%Y%m%d).jsonl | jq '.respLayers[] | select(.name|test("payload")) | .json'
+jq 'select(.url|test("landing")) | .respLayers' logs/20260718.jsonl
+```
 
 ## cmd/replay (optional, authorized-only)
 

@@ -26,7 +26,12 @@ func main() {
 	pcapFile := flag.String("r", "", "read packets from a .pcap file instead of live capture")
 	bpf := flag.String("f", "", "BPF filter (overrides config)")
 	logDir := flag.String("log", "", "JSONL log directory (overrides config)")
+	full := flag.Bool("full", false, "print full payloads in the terminal (no truncation)")
 	flag.Parse()
+
+	if *full {
+		render.MaxBody = 0
+	}
 
 	cfg, err := config.Load(*envPath, *cfgPath)
 	if err != nil {
