@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"netscope/internal/core"
 	"netscope/internal/dissect"
@@ -38,7 +39,7 @@ func Terminal(ex *core.Exchange) string {
 	var b strings.Builder
 	line := strings.Repeat("═", 78)
 	b.WriteString(c(cyan, line) + "\n")
-	b.WriteString(c(bold, ex.Time.Format("15:04:05.000")) + "\n\n")
+	b.WriteString(c(bold, ex.Time.Format("15:04:05.000")) + "   " + Summary(ex) + "\n\n")
 
 	// Connection
 	b.WriteString(c(mag, "Connection") + "\n")
@@ -81,6 +82,69 @@ func Terminal(ex *core.Exchange) string {
 	}
 	b.WriteString(c(cyan, line) + "\n")
 	return b.String()
+}
+
+// Summary is the one-line, browser-devtools-style digest of an exchange:
+// METHOD  path  STATUS  size  time. Also handy for a future GUI flow table.
+func Summary(ex *core.Exchange) string {
+	method := ex.Method
+	if method == "" {
+		method = "?"
+	}
+	path := ex.URL
+	if path == "" {
+		path = "(unpaired response)"
+	}
+	status := statusColor(ex.Status)
+	return fmt.Sprintf("%s %-46s %s  %8s  %7s",
+		c(green, fmt.Sprintf("%-6s", method)), truncPlain(path, 46),
+		status, humanSize(ex.RespSize), humanDur(ex.Duration))
+}
+
+func statusColor(s string) string {
+	code := strings.TrimSpace(s)
+	switch {
+	case strings.HasPrefix(code, "2"):
+		return c(green, s)
+	case strings.HasPrefix(code, "3"):
+		return c(cyan, s)
+	case strings.HasPrefix(code, "4"), strings.HasPrefix(code, "5"):
+		return c(red, s)
+	}
+	return c(dim, s)
+}
+
+func humanSize(n int) string {
+	switch {
+	case n <= 0:
+		return "0b"
+	case n < 1024:
+		return fmt.Sprintf("%db", n)
+	case n < 1024*1024:
+		return fmt.Sprintf("%.1fkb", float64(n)/1024)
+	default:
+		return fmt.Sprintf("%.1fmb", float64(n)/(1024*1024))
+	}
+}
+
+func humanDur(d time.Duration) string {
+	if d <= 0 {
+		return "-"
+	}
+	if d < time.Millisecond {
+		return fmt.Sprintf("%dµs", d.Microseconds())
+	}
+	if d < time.Second {
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	}
+	return fmt.Sprintf("%.1fs", d.Seconds())
+}
+
+func truncPlain(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n-1] + "…"
 }
 
 func section(b *strings.Builder, title string) {

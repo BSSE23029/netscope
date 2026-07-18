@@ -7,3 +7,6 @@ logs/
 # Go build
 /netscope
 /replay
+
+# local secrets
+.env

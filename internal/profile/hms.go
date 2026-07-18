@@ -104,6 +104,30 @@ func (h *HMS) Decode(ex *core.Exchange) {
 	h.decodeResponse(ex, composite, desc)
 }
 
+// BuildEncryptedRequest constructs an HMS `encryptedRequest` ciphertext from a plaintext
+// payload and the configured keys — the inverse of Decode. Used by cmd/replay to re-wrap a
+// (possibly mutated) request with the real keys. accessToken may be "" for public endpoints.
+func (h *HMS) BuildEncryptedRequest(platformName, platformVersion, accessToken string, payload any) (string, error) {
+	inner, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	composite := accessToken + h.cfg.PlatformKeys[platformName+"|"+platformVersion]
+	reqData, err := encryptECB(inner, composite)
+	if err != nil {
+		return "", err
+	}
+	det := map[string]any{"PlatformName": platformName, "PlatformVersion": platformVersion}
+	if accessToken != "" {
+		det["accessToken"] = accessToken
+	}
+	envelope, err := json.Marshal(map[string]any{"reqData": reqData, "encryptionDetails": det})
+	if err != nil {
+		return "", err
+	}
+	return encryptECB(envelope, h.cfg.SecretKey)
+}
+
 func (h *HMS) decodeResponse(ex *core.Exchange, composite, desc string) {
 	if len(ex.RespBody) == 0 {
 		return

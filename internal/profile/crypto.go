@@ -42,6 +42,32 @@ func decryptECB(b64Cipher, key string) ([]byte, error) {
 	return pkcs7Unpad(out)
 }
 
+// encryptECB mirrors CryptoJS AES-ECB + PKCS7 with a raw key: PKCS7-pad -> AES-256-ECB
+// per block -> base64. Used only by cmd/replay to re-wrap a (possibly mutated) payload
+// with the real keys, demonstrating ECB's lack of integrity/replay protection.
+func encryptECB(plain []byte, key string) (string, error) {
+	block, err := aes.NewCipher(adjustKey(key))
+	if err != nil {
+		return "", err
+	}
+	pt := pkcs7Pad(plain, aes.BlockSize)
+	out := make([]byte, len(pt))
+	for i := 0; i < len(pt); i += aes.BlockSize {
+		block.Encrypt(out[i:i+aes.BlockSize], pt[i:i+aes.BlockSize])
+	}
+	return base64.StdEncoding.EncodeToString(out), nil
+}
+
+func pkcs7Pad(b []byte, size int) []byte {
+	pad := size - len(b)%size
+	out := make([]byte, len(b)+pad)
+	copy(out, b)
+	for i := len(b); i < len(out); i++ {
+		out[i] = byte(pad)
+	}
+	return out
+}
+
 func pkcs7Unpad(b []byte) ([]byte, error) {
 	if len(b) == 0 {
 		return nil, errors.New("empty plaintext")
@@ -57,6 +83,10 @@ func pkcs7Unpad(b []byte) ([]byte, error) {
 	}
 	return b[:len(b)-pad], nil
 }
+
+// DecryptForReplay exposes the ECB decrypt for cmd/replay (decrypting the response of a
+// crafted request). Kept small and explicit rather than exporting the whole profile.
+func DecryptForReplay(b64Cipher, key string) ([]byte, error) { return decryptECB(b64Cipher, key) }
 
 // ecbRepeatedBlocks returns the count of duplicated 16-byte ciphertext blocks in the
 // base64 payload — the tell-tale ECB weakness. Used by the ecb analyzer.

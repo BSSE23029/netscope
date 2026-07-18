@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"netscope/internal/core"
@@ -100,6 +101,82 @@ func TestECBRepeatedBlocks(t *testing.T) {
 	if total != 2 || repeated != 1 {
 		t.Fatalf("want total=2 repeated=1, got total=%d repeated=%d", total, repeated)
 	}
+}
+
+// TestBuildRoundTrip: encrypt a payload with BuildEncryptedRequest, then Decode it back,
+// proving the encrypt/decrypt sides agree (the basis of cmd/replay).
+func TestBuildRoundTrip(t *testing.T) {
+	p := NewHMS(HMSConfig{SecretKey: "devsecret", PlatformKeys: map[string]string{"Web_App|1.0.0": "UBS_DEV"}})
+	payload := map[string]any{"actionPerformerURDD": float64(5671), "userId": float64(317), "tampered": true}
+	cipher, err := p.BuildEncryptedRequest("Web_App", "1.0.0", "", payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := http.Header{}
+	h.Set("encryptedrequest", cipher)
+	ex := &core.Exchange{ReqHeaders: h}
+	p.Decode(ex)
+	l, ok := lastJSONLayer(ex.ReqLayers)
+	if !ok || !jsonEqual(l.JSON, payload) {
+		t.Fatalf("round-trip mismatch: got %v", l.JSON)
+	}
+}
+
+// TestThreeModes pins the three backend encryption configs, each detected purely from the
+// wire (netscope never sees the API config):
+//
+//	PUBLIC           encryption:false          -> no ciphertext, plain JSON
+//	PUBLIC_ENCRYPTED platformEncryption:true    -> composite = platformKey
+//	AUTH             +accessToken:true          -> composite = accessToken + platformKey
+func TestThreeModes(t *testing.T) {
+	p := NewHMS(HMSConfig{SecretKey: "devsecret", PlatformKeys: map[string]string{"Web_App|1.0.0": "UBS_DEV"}})
+	payload := map[string]any{"actionPerformerURDD": float64(5671)}
+
+	t.Run("PUBLIC plain", func(t *testing.T) {
+		ex := &core.Exchange{ReqHeaders: http.Header{}, ReqBody: []byte(`{"hello":"world"}`)}
+		p.Decode(ex)
+		l, ok := lastJSONLayer(ex.ReqLayers)
+		if !ok || !jsonEqual(l.JSON, map[string]any{"hello": "world"}) {
+			t.Fatalf("plain body not passed through: %+v", ex.ReqLayers)
+		}
+		if ex.Meta["composite"] != "" {
+			t.Fatalf("plain request should not derive a composite key")
+		}
+	})
+
+	t.Run("PUBLIC_ENCRYPTED platformKey-only", func(t *testing.T) {
+		cipher, _ := p.BuildEncryptedRequest("Web_App", "1.0.0", "", payload)
+		ex := &core.Exchange{ReqHeaders: hdr("encryptedrequest", cipher)}
+		p.Decode(ex)
+		if !strings.Contains(ex.Meta["composite"], "public") {
+			t.Fatalf("want public composite, got %q", ex.Meta["composite"])
+		}
+		if l, _ := lastJSONLayer(ex.ReqLayers); !jsonEqual(l.JSON, payload) {
+			t.Fatalf("public-encrypted payload wrong")
+		}
+	})
+
+	t.Run("AUTH accessToken+platformKey", func(t *testing.T) {
+		token := "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjMxN30.sig"
+		cipher, _ := p.BuildEncryptedRequest("Web_App", "1.0.0", token, payload)
+		ex := &core.Exchange{ReqHeaders: hdr("encryptedrequest", cipher)}
+		p.Decode(ex)
+		if !strings.Contains(ex.Meta["composite"], "AUTH") {
+			t.Fatalf("want AUTH composite, got %q", ex.Meta["composite"])
+		}
+		if ex.Meta["accessToken"] != token {
+			t.Fatalf("access token not surfaced for analyzers: %q", ex.Meta["accessToken"])
+		}
+		if l, _ := lastJSONLayer(ex.ReqLayers); !jsonEqual(l.JSON, payload) {
+			t.Fatalf("AUTH payload wrong")
+		}
+	})
+}
+
+func hdr(k, v string) http.Header {
+	h := http.Header{}
+	h.Set(k, v)
+	return h
 }
 
 func jsonEqual(a, b any) bool {

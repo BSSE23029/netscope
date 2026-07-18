@@ -13,7 +13,7 @@ import (
 type Layer struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
-	Raw  []byte `json:"-"`             // ciphertext or plaintext bytes
+	Raw  []byte `json:"-"`              // ciphertext or plaintext bytes
 	Text string `json:"text,omitempty"` // raw as string when useful (base64 cipher / plain text)
 	JSON any    `json:"json,omitempty"` // parsed value when Kind=="json"
 	Note string `json:"note,omitempty"` // annotation, e.g. "composite = platformKey (public)"
@@ -60,14 +60,16 @@ type Exchange struct {
 	ReqPacket  *PacketView `json:"reqPacket,omitempty"`
 	RespPacket *PacketView `json:"respPacket,omitempty"`
 
-	Method      string      `json:"method"`
-	URL         string      `json:"url"`
-	Proto       string      `json:"proto"`
-	Status      string      `json:"status"`
-	ReqHeaders  http.Header `json:"reqHeaders,omitempty"`
-	RespHeaders http.Header `json:"respHeaders,omitempty"`
-	ReqBody     []byte      `json:"-"`
-	RespBody    []byte      `json:"-"`
+	Method      string        `json:"method"`
+	URL         string        `json:"url"`
+	Proto       string        `json:"proto"`
+	Status      string        `json:"status"`
+	RespSize    int           `json:"respSize"`   // response body bytes
+	Duration    time.Duration `json:"durationNs"` // request-parsed -> response-parsed
+	ReqHeaders  http.Header   `json:"reqHeaders,omitempty"`
+	RespHeaders http.Header   `json:"respHeaders,omitempty"`
+	ReqBody     []byte        `json:"-"`
+	RespBody    []byte        `json:"-"`
 
 	ReqLayers  []Layer   `json:"reqLayers,omitempty"`
 	RespLayers []Layer   `json:"respLayers,omitempty"`
