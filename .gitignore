@@ -10,3 +10,8 @@ logs/
 
 # local secrets
 .env
+
+# Wails GUI
+gui/frontend/node_modules/
+gui/build/
+gui/frontend/wailsjs/

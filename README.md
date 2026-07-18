@@ -60,5 +60,12 @@ those tests skip when it's absent.
 - [jsonl-schema.md](docs/jsonl-schema.md) — the versioned JSONL contract (universal spine vs
   protocol overlay) a GUI/TUI codes against
 - [protocol-coverage.md](docs/protocol-coverage.md) — TCP/UDP/TLS/HTTP-variant support today
-- [roadmap.md](docs/roadmap.md) — Wails GUI (mono-serve), TLS decryption
-- [gui-spec.md](docs/gui-spec.md) — UI description *(to be supplied)*
+- [gui.md](docs/gui.md) — the Wails desktop app (realtime, mono-serve, Ollama design)
+- [roadmap.md](docs/roadmap.md) — TLS decryption, broader protocols
+
+## GUI
+
+A realtime Wails desktop app lives in [`gui/`](gui) — one binary that embeds the frontend and
+imports the engine, streaming each exchange live into a mitmweb-style flow table (Ollama
+monochrome design). Run it: `cd gui && npm --prefix frontend install && wails dev`. See
+[docs/gui.md](docs/gui.md).

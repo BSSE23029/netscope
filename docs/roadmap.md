@@ -1,6 +1,6 @@
 # Roadmap
 
-## Phase 2 — Wails GUI (mono-serve, decided)
+## Wails GUI (mono-serve) — done
 
 A single Wails binary that embeds the frontend assets *and* imports the engine directly:
 `capture.Run`'s emit callback becomes `runtime.EventsEmit(ctx, "exchange", ex)` for the live
@@ -15,7 +15,8 @@ UI: a mitmweb-style flow table (Path / Method / Status / Size / Time) + Request 
 Details tabs, driven by the [JSONL schema](jsonl-schema.md) (rows keyed on `id`; the HTTP
 overlay shown when `proto` is HTTP). The Replay toolbar maps to `cmd/replay`.
 
-**UI spec:** see [gui-spec.md](gui-spec.md) *(to be supplied).*
+**Status: implemented** — realtime flow table + detail tabs, Ollama monochrome design, in
+[`gui/`](../gui). See [gui.md](gui.md).
 
 ## TLS decryption
 

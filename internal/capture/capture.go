@@ -36,10 +36,11 @@ func dbg(f string, a ...any) {
 // Options configures a live capture, or an offline read when PcapFile is set.
 type Options struct {
 	Iface      string
-	PcapFile   string // if set, read this .pcap instead of a live interface
-	BPF        string // e.g. "tcp port 3030"
-	ServerPort int    // used to tell request (→port) from response (←port)
-	Snaplen    int32  // 0 -> 65535
+	PcapFile   string        // if set, read this .pcap instead of a live interface
+	BPF        string        // e.g. "tcp port 3030"
+	ServerPort int           // used to tell request (→port) from response (←port)
+	Snaplen    int32         // 0 -> 65535
+	Stop       <-chan struct{} // close to stop a live capture (nil = run until source ends)
 }
 
 // EmitFunc receives every fully-paired exchange.
@@ -81,6 +82,10 @@ func Run(opt Options, emit EmitFunc) error {
 
 	for {
 		select {
+		case <-opt.Stop:
+			asm.FlushAll()
+			c.wg.Wait()
+			return nil
 		case pkt, ok := <-src.Packets():
 			if !ok {
 				asm.FlushAll()
