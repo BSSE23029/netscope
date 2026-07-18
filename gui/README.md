@@ -8,7 +8,14 @@ engine (`../internal/*`) directly — no separate server. Design + architecture 
 
 - **Go** ≥ 1.21, **Node** + **npm**
 - **Wails CLI**: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
-  (adds `wails` to `$(go env GOPATH)/bin` — make sure that's on your `PATH`)
+  — this drops `wails` in `$(go env GOPATH)/bin` (`~/go/bin`), which is **often not on `PATH`**.
+  If `wails: command not found`, add it once:
+
+  ```bash
+  echo 'export PATH="$PATH:$(go env GOPATH)/bin"' >> ~/.zshrc && source ~/.zshrc
+  ```
+
+  (or just call it by full path: `~/go/bin/wails build`)
 - macOS: WebKit is built in. `wails doctor` checks everything.
 
 ## First-time setup
