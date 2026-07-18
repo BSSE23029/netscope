@@ -49,8 +49,15 @@ type Finding struct {
 	Detail   string `json:"detail"`
 }
 
-// Exchange is one request/response pair as it flows through the pipeline.
+// SchemaVersion is the JSONL record schema version. Bump it on any
+// breaking change to the Exchange JSON shape so consumers (GUIs) can adapt.
+const SchemaVersion = 1
+
+// Exchange is one request/response pair as it flows through the pipeline. Its JSON tags
+// ARE the JSONL contract that downstream readers (a GUI/TUI) depend on — see README.
 type Exchange struct {
+	V       int       `json:"v"`  // schema version (SchemaVersion)
+	ID      string    `json:"id"` // stable per-exchange key for a flow table
 	Time    time.Time `json:"time"`
 	SrcIP   string    `json:"srcIP"`
 	DstIP   string    `json:"dstIP"`
@@ -61,9 +68,11 @@ type Exchange struct {
 	RespPacket *PacketView `json:"respPacket,omitempty"`
 
 	Method      string        `json:"method"`
-	URL         string        `json:"url"`
+	Host        string        `json:"host"` // from the request Host header (empty for unpaired responses)
+	URL         string        `json:"url"`  // request-URI (path + query)
 	Proto       string        `json:"proto"`
 	Status      string        `json:"status"`
+	ReqSize     int           `json:"reqSize"`    // request body bytes
 	RespSize    int           `json:"respSize"`   // response body bytes
 	Duration    time.Duration `json:"durationNs"` // request-parsed -> response-parsed
 	ReqHeaders  http.Header   `json:"reqHeaders,omitempty"`

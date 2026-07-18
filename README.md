@@ -171,6 +171,40 @@ is **gitignored**; tests skip when it's absent. Regenerate it from the backend H
 #   expectResponseHasKey}] } to internal/profile/testdata/golden.json
 ```
 
+## JSONL schema (the GUI/TUI contract)
+
+`logs/YYYYMMDD.jsonl` is one JSON object per exchange — the stable interface any frontend
+codes against (Go or not). Breaking changes bump `v` (`core.SchemaVersion`).
+
+```jsonc
+{
+  "v": 1,                      // schema version
+  "id": "<ns>-<seq>",          // stable per-exchange key (flow-table row id)
+  "time": "2026-07-18T…Z",
+  "srcIP": "…", "srcPort": 50000, "dstIP": "…", "dstPort": 3030,
+  "host": "127.0.0.1:3030",    // from the request Host header
+  "method": "GET", "url": "/api/…?…", "proto": "HTTP/1.1",
+  "status": "200 OK",
+  "reqSize": 0, "respSize": 18557, "durationNs": 62917,
+  "reqHeaders": {…}, "respHeaders": {…},
+  "reqPacket":  { "blocks": [ {"title":"IPv4 (20B)","len":20,"fields":[…]} , … ],
+                  "payloadOffset": 54, "payloadNote": "HTTP (plaintext)" },
+  "respPacket": { … },
+  "reqLayers":  [ {"name":"AES Layer 1 …","kind":"cipher","text":"<b64>","note":"…"},
+                  {"name":"↳ request payload","kind":"json","json": {…} } ],
+  "respLayers": [ … ],         // same shape; kind ∈ "cipher" | "json" | "raw"
+  "findings":   [ {"analyzer":"ecb","severity":"high","title":"…","detail":"…"} ],
+  "meta": { "composite":"platformKey(Web_App)  [public]", "platform":"Web_App|1.0.0",
+            "accessToken":"…" }
+}
+```
+
+Notes for a consumer: raw bytes are intentionally omitted (`Layer.text` carries base64
+ciphertext; `Layer.json` the decoded value) to keep lines small. `reqPacket`/`respPacket`
+are the L2/L3/L4 dissection (render the hex from your side, or show the field tables).
+A GUI/TUI keys rows on `id`, renders the flow table from the scalar fields, and expands
+`reqLayers`/`respLayers`/`findings` in a detail pane. Live tail: `tail -f` the current file.
+
 ## Roadmap
 
 - **Phase 2 — Wails GUI.** The capture engine emits JSON-serializable `Exchange` objects

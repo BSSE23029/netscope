@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gopacket/gopacket"
@@ -128,6 +129,7 @@ type collector struct {
 	serverPort int
 	emitFn     EmitFunc
 
+	seq    atomic.Uint64 // per-run monotonic exchange counter -> stable id
 	wg     sync.WaitGroup
 	emitMu sync.Mutex // serialize emits: goroutines print/log concurrently otherwise
 
@@ -271,6 +273,8 @@ func waitForRequest(cn *conn) *reqRecord {
 func (f *streamFactory) build(cn *conn, rec *reqRecord, resp *http.Response, respBody []byte) *core.Exchange {
 	respTime := time.Now()
 	ex := &core.Exchange{
+		V:           core.SchemaVersion,
+		ID:          fmt.Sprintf("%d-%06d", respTime.UnixNano(), f.c.seq.Add(1)),
 		Time:        respTime,
 		SrcIP:       cn.clientIP,
 		SrcPort:     cn.clientPort,
@@ -285,6 +289,8 @@ func (f *streamFactory) build(cn *conn, rec *reqRecord, resp *http.Response, res
 	}
 	if rec != nil {
 		ex.Time = rec.t
+		ex.Host = rec.req.Host
+		ex.ReqSize = len(rec.body)
 		ex.Duration = respTime.Sub(rec.t) // ponytail: wall-clock parse gap ~ round-trip; near-zero for offline reads
 		ex.Method = rec.req.Method
 		ex.Proto = rec.req.Proto
