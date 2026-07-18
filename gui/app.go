@@ -22,8 +22,9 @@ import (
 // App is the Wails-bound backend. Its exported methods are callable from JS as
 // window.go.main.App.*, and it pushes "exchange" / "capture-*" events to the UI.
 type App struct {
-	ctx context.Context
-	cfg config.Config
+	ctx     context.Context
+	cfg     config.Config
+	envPath string
 
 	mu      sync.Mutex
 	running bool
@@ -34,8 +35,56 @@ func NewApp() *App { return &App{} }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	if cfg, err := config.Load(".env", "config.json"); err == nil {
+	envPath, jsonPath := locateConfig()
+	if _, err := os.Stat(envPath); err == nil {
+		a.envPath = envPath
+	}
+	if cfg, err := config.Load(envPath, jsonPath); err == nil {
 		a.cfg = cfg
+	}
+}
+
+// locateConfig finds .env / config.json regardless of the app's working directory — a built
+// .app runs with cwd detached from the repo, so plain ".env" won't resolve. Order:
+// $NETSCOPE_ENV, then walk up from the cwd and from the executable's dir, then ~/.netscope.
+func locateConfig() (envPath, jsonPath string) {
+	if p := os.Getenv("NETSCOPE_ENV"); p != "" {
+		return p, filepath.Join(filepath.Dir(p), "config.json")
+	}
+	var starts []string
+	if wd, err := os.Getwd(); err == nil {
+		starts = append(starts, wd)
+	}
+	if exe, err := os.Executable(); err == nil {
+		starts = append(starts, filepath.Dir(exe))
+	}
+	for _, s := range starts {
+		if p := findUp(s, ".env"); p != "" {
+			return p, filepath.Join(filepath.Dir(p), "config.json")
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		p := filepath.Join(home, ".netscope", ".env")
+		if _, err := os.Stat(p); err == nil {
+			return p, filepath.Join(home, ".netscope", "config.json")
+		}
+	}
+	return ".env", "config.json"
+}
+
+// findUp returns the path to `name` in `start` or the nearest ancestor directory, else "".
+func findUp(start, name string) string {
+	dir := start
+	for {
+		p := filepath.Join(dir, name)
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
 	}
 }
 
@@ -51,6 +100,7 @@ type Settings struct {
 	LogDir        string `json:"logDir"`
 	SchemaVersion int    `json:"schemaVersion"`
 	HasKeys       bool   `json:"hasKeys"`
+	EnvPath       string `json:"envPath"`
 	Running       bool   `json:"running"`
 }
 
@@ -61,7 +111,8 @@ func (a *App) GetSettings() Settings {
 	return Settings{
 		Iface: a.cfg.Iface, ServerPort: a.cfg.ServerPort, BPF: a.bpf(),
 		Profile: a.cfg.Profile, Analyzers: a.cfg.Analyzers, LogDir: a.cfg.LogDir,
-		SchemaVersion: core.SchemaVersion, HasKeys: a.cfg.HMS.SecretKey != "", Running: running,
+		SchemaVersion: core.SchemaVersion, HasKeys: a.cfg.HMS.SecretKey != "",
+		EnvPath: a.envPath, Running: running,
 	}
 }
 

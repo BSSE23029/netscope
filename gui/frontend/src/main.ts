@@ -265,7 +265,9 @@ function wire() {
     ifaceEl.value = s.iface || "";
     $("schema").textContent = "v" + s.schemaVersion;
     setRunning(!!s.running, s.running ? "capturing" : "idle");
-    if (!s.hasKeys) statusText.textContent = "no keys in .env — encrypted bodies won't decode";
+    if (!s.envPath) statusText.textContent = "no .env found — type an iface to capture (keys needed to decode)";
+    else if (!s.hasKeys) statusText.textContent = "loaded " + s.envPath + " (no keys — bodies won't decode)";
+    else statusText.textContent = "idle · keys loaded";
   });
   App()?.LoadHistory("", 500).then((hist: Exchange[]) => {
     (hist || []).forEach(addRow);
