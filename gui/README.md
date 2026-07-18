@@ -43,6 +43,10 @@ npm --prefix frontend run build && go build -o netscope-gui .
 **Live capture needs root** (libpcap): run the built binary with `sudo`, or `sudo wails dev`.
 `.pcap` replay (the "Open .pcap" button) does **not** need root.
 
+> npm 11 may print `allow-scripts` warnings for `esbuild`/`fsevents`. Usually harmless
+> (esbuild ships its binary as a platform optional-dep). Only if the build actually fails on
+> them: `npm --prefix frontend approve-scripts --all && npm --prefix frontend rebuild`.
+
 ## Config
 
 Same `.env` as the CLI, loaded from the repo root — `NETSCOPE_SECRET_KEY`,
