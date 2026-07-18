@@ -3,6 +3,7 @@ package profile
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"netscope/internal/core"
 )
@@ -61,47 +62,86 @@ func (h *HMS) Decode(ex *core.Exchange) {
 	ex.ReqLayers = append(ex.ReqLayers, env,
 		core.Layer{Name: "↳ envelope (SECRET_KEY plaintext)", Kind: "json", Raw: plain1, JSON: envView})
 
-	// ── Resolve composite key deterministically ──
+	// ── Resolve candidate composites ──
+	// The mode is NOT knowable from the wire alone: the frontend may send an `accesstoken`
+	// header even on public endpoints, while the backend only folds the token into the key
+	// when the endpoint's config says accessToken:true (which netscope can't see). So we try
+	// both composites and keep whichever actually decrypts to valid JSON.
 	det := e.EncryptionDetails
-	accessToken := det.AccessToken
-	if accessToken == "" {
-		accessToken = ex.ReqHeaders.Get("accesstoken")
+	token := ex.ReqHeaders.Get("accesstoken") // backend prefers the header, then the envelope
+	if token == "" {
+		token = det.AccessToken
 	}
 	pkName := det.PlatformName + "|" + det.PlatformVersion
 	platformKey, known := h.cfg.PlatformKeys[pkName]
-	composite := accessToken + platformKey
-	desc := fmt.Sprintf("platformKey(%s)", det.PlatformName)
-	if accessToken != "" {
-		desc = "accessToken + " + desc + "  [AUTH]"
-	} else {
-		desc += "  [public]"
-	}
-	if !known {
-		desc += "  ⚠ platform key not in config"
-	}
-	ex.SetMeta("composite", desc)
+	cands := candidateKeys(token, platformKey, det.PlatformName, known)
+
 	ex.SetMeta("platform", pkName)
-	if accessToken != "" {
-		ex.SetMeta("accessToken", accessToken)
+	if token != "" {
+		ex.SetMeta("accessToken", token) // surfaced for the jwt analyzer regardless of crypto use
 	}
 
-	// ── Request Layer 2: composite payload ──
+	// ── Request Layer 2 ──
+	var chosen *candidate
 	if e.ReqData != "" {
-		l2 := core.Layer{Name: "AES Layer 2 — composite", Kind: "cipher", Text: e.ReqData, Note: "decrypt(" + desc + ")"}
-		inner, err := decryptECB(e.ReqData, composite)
-		if err != nil {
-			l2.Note += "  → failed: " + err.Error()
-			ex.ReqLayers = append(ex.ReqLayers, l2)
-		} else {
+		l2 := core.Layer{Name: "AES Layer 2 — composite", Kind: "cipher", Text: e.ReqData}
+		if inner, c := tryCandidates(e.ReqData, cands); c != nil {
+			chosen = c
+			l2.Note = "decrypt(" + c.label + ")"
 			var v any
 			_ = json.Unmarshal(inner, &v)
 			ex.ReqLayers = append(ex.ReqLayers, l2,
 				core.Layer{Name: "↳ request payload", Kind: "json", Raw: inner, JSON: v})
+		} else {
+			l2.Note = "decrypt failed with all candidates (" + candLabels(cands) + ")"
+			ex.ReqLayers = append(ex.ReqLayers, l2)
 		}
 	}
+	if chosen != nil {
+		ex.SetMeta("composite", chosen.label)
+	}
 
-	// ── Response: single composite layer inside a plaintext envelope ──
-	h.decodeResponse(ex, composite, desc)
+	// ── Response: same server-side composite, inside a plaintext envelope ──
+	h.decodeResponse(ex, cands, chosen)
+}
+
+type candidate struct{ label, key string }
+
+// candidateKeys lists composites to try, most-specific first. "token present" does NOT prove
+// AUTH (frontends send it on public endpoints too), so both are offered when a token exists.
+func candidateKeys(token, platformKey, pname string, known bool) []candidate {
+	warn := ""
+	if !known {
+		warn = "  ⚠ platform key not in config"
+	}
+	var cs []candidate
+	if token != "" {
+		cs = append(cs, candidate{fmt.Sprintf("accessToken + platformKey(%s)  [AUTH]%s", pname, warn), token + platformKey})
+	}
+	pub := fmt.Sprintf("platformKey(%s)  [public]%s", pname, warn)
+	if token != "" {
+		pub = fmt.Sprintf("platformKey(%s)  [public — token present but unused for encryption]%s", pname, warn)
+	}
+	return append(cs, candidate{pub, platformKey})
+}
+
+// tryCandidates returns the first composite whose decryption yields valid JSON. A wrong key
+// almost always fails PKCS7; the json.Valid guard rejects the rare padding-passes-but-garbage.
+func tryCandidates(cipher string, cands []candidate) ([]byte, *candidate) {
+	for i := range cands {
+		if dec, err := decryptECB(cipher, cands[i].key); err == nil && json.Valid(dec) {
+			return dec, &cands[i]
+		}
+	}
+	return nil, nil
+}
+
+func candLabels(cands []candidate) string {
+	l := make([]string, len(cands))
+	for i, c := range cands {
+		l[i] = c.label
+	}
+	return strings.Join(l, " | ")
 }
 
 // BuildEncryptedRequest constructs an HMS `encryptedRequest` ciphertext from a plaintext
@@ -128,7 +168,7 @@ func (h *HMS) BuildEncryptedRequest(platformName, platformVersion, accessToken s
 	return encryptECB(envelope, h.cfg.SecretKey)
 }
 
-func (h *HMS) decodeResponse(ex *core.Exchange, composite, desc string) {
+func (h *HMS) decodeResponse(ex *core.Exchange, cands []candidate, chosen *candidate) {
 	if len(ex.RespBody) == 0 {
 		return
 	}
@@ -140,18 +180,27 @@ func (h *HMS) decodeResponse(ex *core.Exchange, composite, desc string) {
 	ex.RespLayers = append(ex.RespLayers,
 		core.Layer{Name: "Response envelope (plaintext)", Kind: "json", Raw: ex.RespBody, JSON: envView})
 
-	// data may be an encrypted string, or already-plain (unencrypted endpoints).
+	// data is either an encrypted string, or already-plain JSON (unencrypted endpoints).
 	m, _ := envView.(map[string]any)
 	data, _ := m["data"].(string)
 	if data == "" {
 		return
 	}
-	l := core.Layer{Name: "AES — response data (composite)", Kind: "cipher", Text: data, Note: "decrypt(" + desc + ")"}
-	inner, err := decryptECB(data, composite)
-	if err != nil {
-		l.Note += "  → failed: " + err.Error()
+	// Prefer the composite that decrypted the request, then fall back to the others.
+	order := cands
+	if chosen != nil {
+		order = append([]candidate{*chosen}, cands...)
+	}
+	l := core.Layer{Name: "AES — response data (composite)", Kind: "cipher", Text: data}
+	inner, c := tryCandidates(data, order)
+	if c == nil {
+		l.Note = "decrypt failed with all candidates (" + candLabels(cands) + ")"
 		ex.RespLayers = append(ex.RespLayers, l)
 		return
+	}
+	l.Note = "decrypt(" + c.label + ")"
+	if chosen == nil {
+		ex.SetMeta("composite", c.label) // GET with null reqData: response settled the mode
 	}
 	var v any
 	_ = json.Unmarshal(inner, &v)

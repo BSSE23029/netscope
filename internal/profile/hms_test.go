@@ -173,6 +173,46 @@ func TestThreeModes(t *testing.T) {
 	})
 }
 
+// TestPublicEndpointWithStrayToken reproduces the live bug: a PUBLIC_ENCRYPTED endpoint
+// whose request carries an `accesstoken` header (the frontend sends it everywhere), but
+// whose payloads are encrypted with the platform key ONLY. netscope must not force AUTH —
+// it must fall back to the platform key and still decrypt, while still surfacing the token
+// for the jwt analyzer.
+func TestPublicEndpointWithStrayToken(t *testing.T) {
+	p := NewHMS(HMSConfig{SecretKey: "devsecret", PlatformKeys: map[string]string{"Web_App|1.0.0": "UBS_DEV"}})
+
+	reqPayload := map[string]any{"q": "sort"}
+	rb, _ := json.Marshal(reqPayload)
+	reqData, _ := encryptECB(rb, "UBS_DEV") // public: platformKey only
+	env, _ := json.Marshal(map[string]any{
+		"reqData":           reqData,
+		"encryptionDetails": map[string]any{"PlatformName": "Web_App", "PlatformVersion": "1.0.0"},
+	})
+	cipher, _ := encryptECB(env, "devsecret")
+
+	respPayload := map[string]any{"return": []any{float64(1), float64(2)}}
+	rpb, _ := json.Marshal(respPayload)
+	respData, _ := encryptECB(rpb, "UBS_DEV") // response also platformKey only
+	respEnv, _ := json.Marshal(map[string]any{"success": true, "data": respData})
+
+	h := hdr("encryptedrequest", cipher)
+	h.Set("accesstoken", "stray.jwt.token") // stray token, not used for encryption here
+	ex := &core.Exchange{ReqHeaders: h, RespBody: respEnv}
+	p.Decode(ex)
+
+	if !strings.Contains(ex.Meta["composite"], "public") {
+		t.Fatalf("should fall back to platformKey; composite=%q", ex.Meta["composite"])
+	}
+	if l, ok := lastJSONLayer(ex.RespLayers); !ok {
+		t.Fatalf("response did not decrypt (the live bug)")
+	} else if m, _ := l.JSON.(map[string]any); m["return"] == nil {
+		t.Fatalf("response payload wrong: %v", l.JSON)
+	}
+	if ex.Meta["accessToken"] != "stray.jwt.token" {
+		t.Fatalf("token should still surface for the jwt analyzer, got %q", ex.Meta["accessToken"])
+	}
+}
+
 func hdr(k, v string) http.Header {
 	h := http.Header{}
 	h.Set(k, v)
