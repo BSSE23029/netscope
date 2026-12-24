@@ -61,3 +61,7 @@ Copy `.env.example` to `.env`. The ones you'll use most:
 ## Learn more
 
 [Architecture](docs/architecture.md) · [Analyzers](docs/analyzers.md) · [Log format](docs/jsonl-schema.md) · [Protocols](docs/protocol-coverage.md)
+
+## License
+
+[MIT](LICENSE)
