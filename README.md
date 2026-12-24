@@ -1,71 +1,63 @@
-# netscope
+<h1><picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/banner-dark.svg">
+  <img src=".github/banner-light.svg" alt="netscope: see every byte of a request, from the wire to the JSON" width="100%">
+</picture></h1>
 
-A passive, layer-by-layer traffic dissector for the HMS backend — and any other project, via a
-swappable profile. It sniffs traffic to a backend and pretty-prints every exchange all the way
-down the stack, then peels the application-layer encryption and runs passive security analyzers.
+**See every byte of an HTTP request, from the wire to the JSON.** netscope listens to traffic on your machine, puts the packets back together, and explains each exchange layer by layer. There's no proxy to set up and nothing to change in your app.
 
-```
-Ethernet ▸ IPv4 ▸ TCP ▸ annotated hex dump ▸ HTTP ▸ AES Layer 1 ▸ AES Layer 2 (JSON) ▸ Response ▸ findings
-```
+> Use it only on systems you own or have permission to inspect. Its logs contain full request and response bodies.
 
-**Standalone** — separate from `hms/backend` and `hms/frontend`, never touches production code
-or the database. Keys are copied in from the HMS envs. Only a passive sniffer can show the real
-IP/TCP wire bytes (a proxy sees kernel-reassembled L7 only) — see
-[docs/architecture.md](docs/architecture.md).
+## What it shows you
 
-> **Authorized use only.** Your own systems, your own keys, for learning / defensive / pentest
-> work. The one active feature (`cmd/replay`) is off by default and refuses any non-dev target.
+- **Every header, explained.** Ethernet, IPv4 and TCP fields are parsed by hand, with checksums verified.
+- **An annotated hex dump** that marks where each layer begins.
+- **Whole conversations.** TCP streams are reassembled, and each request is matched to its response.
+- **Security findings.** It decodes JWTs, spots repeated blocks from AES-ECB, and flags passwords and tokens that are readable.
+- **Two ways to look.** A coloured terminal view with a JSON log, or a [desktop app](gui/README.md).
 
-## Quickstart
+## Quick start
 
-```bash
+You need Go 1.26.4 or newer, a C compiler, and libpcap. macOS already has libpcap; on Debian or Ubuntu run `sudo apt install libpcap-dev`.
+
+```sh
+git clone https://github.com/BSSE23029/netscope && cd netscope
 go build ./cmd/netscope
-cp .env.example .env        # fill in NETSCOPE_SECRET_KEY + NETSCOPE_PLATFORM_KEYS
-
-# live — pick the interface the traffic crosses:
-#   lo0 = same-machine client (local sim / curl / localhost frontend)
-#   en0 = a phone/other device hitting this machine's LAN IP  (see: ifconfig)
-sudo ./netscope            # uses NETSCOPE_IFACE from .env, no flags needed
-
-# offline — dissect a saved capture (no root):
-sudo tcpdump -i lo0 -w cap.pcap 'tcp port 3030'
-./netscope -r cap.pcap
-
-./netscope -full           # don't truncate big payloads in the terminal
-NSDEBUG=1 ./netscope …     # verbose internals (packet pairing, per-exchange trace)
 ```
 
-Config is **`.env`** (auto-loaded, gitignored — holds secrets); every setting has a `NETSCOPE_*`
-key, see `.env.example`. Flags override for one-off runs: `-i -r -f -log -full`. `NO_COLOR=1`
-disables ANSI. The terminal is the glance and truncates big bodies; the **JSONL log is always
-complete** (`logs/YYYYMMDD.jsonl`) — inspect with `jq` or `-full`.
+Watch a server running on port 8080 (use `lo` instead of `lo0` on Linux):
 
-## Tests
-
-```bash
-go test ./...
+```sh
+sudo env NETSCOPE_SERVER_PORT=8080 NETSCOPE_BPF='tcp port 8080' ./netscope -i lo0
 ```
 
-Golden decrypt against a real captured exchange, the three encryption modes, encrypt round-trip,
-a crafted-pcap end-to-end (handshake → reassembly → dissection → decrypt), and the full
-decode→analyze→render pipeline. The golden fixture carries the SECRET_KEY, so it's gitignored and
-those tests skip when it's absent.
+Or read a saved capture, with no `sudo` needed:
 
-## Docs
+```sh
+NETSCOPE_SERVER_PORT=8080 ./netscope -r capture.pcap
+```
 
-- [architecture.md](docs/architecture.md) — sniffer-vs-proxy, OSI layers, module layout, the
-  one-directional dependency rule, porting to another project
-- [encryption.md](docs/encryption.md) — HMS AES modes, the protocol, wire-based mode detection
-- [analyzers.md](docs/analyzers.md) — the passive analyzers and `cmd/replay`
-- [jsonl-schema.md](docs/jsonl-schema.md) — the versioned JSONL contract (universal spine vs
-  protocol overlay) a GUI/TUI codes against
-- [protocol-coverage.md](docs/protocol-coverage.md) — TCP/UDP/TLS/HTTP-variant support today
-- [gui.md](docs/gui.md) — the Wails desktop app (realtime, mono-serve, Ollama design)
-- [roadmap.md](docs/roadmap.md) — TLS decryption, broader protocols
+It reads plain HTTP/1.x, so point it at your app before TLS is added.
 
-## GUI
+## How it works
 
-A realtime Wails desktop app lives in [`gui/`](gui) — one binary that embeds the frontend and
-imports the engine, streaming each exchange live into a mitmweb-style flow table (Ollama
-monochrome design). Run it: `cd gui && npm --prefix frontend install && wails dev`. See
-[docs/gui.md](docs/gui.md).
+```mermaid
+flowchart LR
+  W[Network or .pcap] --> C[Capture and reassemble] --> D[Dissect layers] --> P[Decode] --> A[Analyze] --> T[Terminal and JSON log]
+  A --> G[Desktop app]
+```
+
+Decoding is pluggable. The default profile shows bodies as they are. A second one opens [layered AES payloads](docs/layered-aes.md) when you supply the keys, and you can add your own by implementing two methods.
+
+## Settings
+
+Copy `.env.example` to `.env`. The ones you'll use most:
+
+| Setting | Purpose |
+|---|---|
+| `NETSCOPE_SERVER_PORT` | The port your server uses |
+| `NETSCOPE_BPF` | Capture filter |
+| `NETSCOPE_FULL=true` | Show whole bodies instead of shortened ones |
+
+## Learn more
+
+[Architecture](docs/architecture.md) · [Analyzers](docs/analyzers.md) · [Log format](docs/jsonl-schema.md) · [Protocols](docs/protocol-coverage.md)

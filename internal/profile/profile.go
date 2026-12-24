@@ -32,16 +32,16 @@ func bodyLayer(name string, body []byte) core.Layer {
 }
 
 // New returns a profile by name. Unknown names fall back to Passthrough.
-func New(name string, hms HMSConfig) core.Profile {
+func New(name string, keys LayeredConfig) core.Profile {
 	switch name {
-	case "hms":
-		return NewHMS(hms)
+	case "layered":
+		return NewLayered(keys)
 	default:
 		return Passthrough{}
 	}
 }
 
-// ciphertextFromRequest pulls the HMS envelope ciphertext from either the
+// ciphertextFromRequest pulls the layered envelope ciphertext from either the
 // `encryptedrequest` header (GET) or the JSON body `{"encryptedRequest": "..."}`.
 func ciphertextFromRequest(h http.Header, body []byte) string {
 	if v := h.Get("encryptedrequest"); v != "" {

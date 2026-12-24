@@ -1,4 +1,4 @@
-# HMS encryption (detected from the wire)
+# layered AES encryption (detected from the wire)
 
 netscope has **no** knowledge of API config (`encryption: true/false`, `accessToken: …`).
 It infers the mode from what's on the wire.
@@ -24,7 +24,7 @@ response.data    = AES_ECB(payload, composite)          # single layer, plaintex
 ```
 
 The access token rides *inside* the Layer-1 envelope, so there's **no DB**. The middleware
-also supports a `plainKey` in the composite, but no guest platform uses it and there's no wire
+also supports a `plainKey` in the composite, but no client uses it and there's no wire
 signal for it; such an endpoint would visibly show "decrypt failed" rather than mislead.
 
 ## Mode is NOT knowable from the wire — so we try both
@@ -45,6 +45,6 @@ surfaces for the jwt analyzer regardless of whether it was used for encryption.
 
 ## Keys
 
-Static, copied from the HMS envs (see `.env.example`): `NETSCOPE_SECRET_KEY` (the outer
+Static (see `.env.example`): `NETSCOPE_SECRET_KEY` (the outer
 envelope key + JWT HMAC key) and `NETSCOPE_PLATFORM_KEYS` (a `"PlatformName|Version" → key`
-map from the `platforms` table). No database access.
+map). No database access.

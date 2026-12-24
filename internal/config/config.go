@@ -22,13 +22,13 @@ type Config struct {
 	Profile    string
 	Analyzers  bool
 	MaxBody    int // terminal payload cap in bytes; 0 = unlimited (NETSCOPE_FULL / NETSCOPE_MAX_JSON)
-	HMS        profile.HMSConfig
+	Layered    profile.LayeredConfig
 }
 
 // Load returns the resolved config. envPath defaults to ".env"; jsonPath to "config.json".
 // Missing files are fine — they're simply skipped.
 func Load(envPath, jsonPath string) (Config, error) {
-	cfg := Config{ServerPort: 3030, LogDir: "logs", Profile: "hms", Analyzers: true, MaxBody: 2000}
+	cfg := Config{ServerPort: 3030, LogDir: "logs", Profile: "passthrough", Analyzers: true, MaxBody: 2000}
 
 	// 1) config.json underlay (optional)
 	if jsonPath == "" {
@@ -36,13 +36,13 @@ func Load(envPath, jsonPath string) (Config, error) {
 	}
 	if raw, err := os.ReadFile(jsonPath); err == nil {
 		var j struct {
-			Iface      string            `json:"iface"`
-			BPF        string            `json:"bpf"`
-			ServerPort int               `json:"serverPort"`
-			LogDir     string            `json:"logDir"`
-			Profile    string            `json:"profile"`
-			Analyzers  *bool             `json:"analyzers"`
-			HMS        profile.HMSConfig `json:"hms"`
+			Iface      string                `json:"iface"`
+			BPF        string                `json:"bpf"`
+			ServerPort int                   `json:"serverPort"`
+			LogDir     string                `json:"logDir"`
+			Profile    string                `json:"profile"`
+			Analyzers  *bool                 `json:"analyzers"`
+			Layered    profile.LayeredConfig `json:"layered"`
 		}
 		if err := json.Unmarshal(raw, &j); err != nil {
 			return cfg, err
@@ -57,11 +57,11 @@ func Load(envPath, jsonPath string) (Config, error) {
 		if j.Analyzers != nil {
 			cfg.Analyzers = *j.Analyzers
 		}
-		if j.HMS.SecretKey != "" {
-			cfg.HMS.SecretKey = j.HMS.SecretKey
+		if j.Layered.SecretKey != "" {
+			cfg.Layered.SecretKey = j.Layered.SecretKey
 		}
-		if j.HMS.PlatformKeys != nil {
-			cfg.HMS.PlatformKeys = j.HMS.PlatformKeys
+		if j.Layered.PlatformKeys != nil {
+			cfg.Layered.PlatformKeys = j.Layered.PlatformKeys
 		}
 	}
 
@@ -85,11 +85,11 @@ func Load(envPath, jsonPath string) (Config, error) {
 	if v := os.Getenv("NETSCOPE_ANALYZERS"); v != "" {
 		cfg.Analyzers = v == "1" || strings.EqualFold(v, "true")
 	}
-	setIf(&cfg.HMS.SecretKey, os.Getenv("NETSCOPE_SECRET_KEY"))
+	setIf(&cfg.Layered.SecretKey, os.Getenv("NETSCOPE_SECRET_KEY"))
 	if v := os.Getenv("NETSCOPE_PLATFORM_KEYS"); v != "" {
 		var m map[string]string
 		if json.Unmarshal([]byte(v), &m) == nil {
-			cfg.HMS.PlatformKeys = m
+			cfg.Layered.PlatformKeys = m
 		}
 	}
 	if v := os.Getenv("NETSCOPE_MAX_JSON"); v != "" {

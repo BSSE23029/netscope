@@ -12,8 +12,7 @@ What the engine parses today. The JSONL schema is a general container (see
 | **HTTP/2** | ❌ not parsed | binary HPACK-compressed multiplexed frames; would show as TCP/TLS payload |
 | **HTTP/3** | ❌ not supported | QUIC-over-UDP, encrypted; needs UDP capture + QUIC decryption |
 
-**For HMS: fully covered** — HMS is HTTP/1.1 over plain TCP, so every layer it uses is handled
-end to end. Nothing above is a gap for HMS.
+**HTTP/1.1 over plain TCP is covered end to end.**
 
 Each addition is an isolated stage swap, never a rewrite:
 

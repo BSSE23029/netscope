@@ -98,7 +98,7 @@ func (e *Exchange) SetMeta(k, v string) {
 }
 
 // Profile decodes an Exchange's payloads into display Layers. It is the ONE
-// project-specific seam: HMS implements the two-layer AES onion; Passthrough is
+// project-specific seam: layered AES implements the two-layer AES onion; Passthrough is
 // the generic default. A profile fills ex.ReqLayers and ex.RespLayers.
 type Profile interface {
 	Name() string

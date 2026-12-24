@@ -22,8 +22,8 @@ import (
 )
 
 func main() {
-	cfgPath := flag.String("c", "config.json", "config file (for hms keys)")
-	target := flag.String("url", "http://127.0.0.1:3030/api/guest/hotels", "target URL (dev only)")
+	cfgPath := flag.String("c", "config.json", "config file (for the AES keys)")
+	target := flag.String("url", "http://127.0.0.1:3030/api/items", "target URL (dev only)")
 	method := flag.String("method", "GET", "HTTP method")
 	platform := flag.String("platform", "Web_App|1.0.0", "PlatformName|PlatformVersion")
 	token := flag.String("token", "", "access token (for AUTH endpoints)")
@@ -48,11 +48,11 @@ func main() {
 	if err != nil {
 		die("config: %v", err)
 	}
-	hms := cfg.HMS
-	if hms.SecretKey == "" {
-		die("no hms.secretKey in .env/config — cannot encrypt")
+	keys := cfg.Layered
+	if keys.SecretKey == "" {
+		die("no secret key in .env/config — cannot encrypt")
 	}
-	p := profile.NewHMS(hms)
+	p := profile.NewLayered(keys)
 
 	// Build payload and apply --set mutations (the "tamper" step).
 	payload := map[string]any{}
@@ -87,7 +87,7 @@ func main() {
 
 	// Decrypt the response so the demo shows the server truly processed the tampered request.
 	if data := extractData(rb); data != "" {
-		if dec, err := decryptResp(p, pn, pv, *token, hms, data); err == nil {
+		if dec, err := decryptResp(p, pn, pv, *token, keys, data); err == nil {
 			fmt.Printf("  server accepted it — decrypted response:\n%s\n", indent(dec))
 			return
 		}
@@ -112,7 +112,7 @@ func buildReq(method, target, cipher, token string) *http.Request {
 }
 
 // decryptResp reuses the profile to peel the response envelope's encrypted data.
-func decryptResp(p *profile.HMS, pn, pv, token string, cfg profile.HMSConfig, data string) (string, error) {
+func decryptResp(p *profile.Layered, pn, pv, token string, cfg profile.LayeredConfig, data string) (string, error) {
 	// Reuse the profile's composite logic by round-tripping through a fake exchange is
 	// overkill; the response uses the same composite (accessToken + platformKey).
 	composite := token + cfg.PlatformKeys[pn+"|"+pv]

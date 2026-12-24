@@ -1,7 +1,7 @@
 // Package capture is the generic wire layer: it opens a libpcap live handle, runs
 // gopacket TCP reassembly, parses HTTP request/response from each half-stream, pairs
 // them into a core.Exchange, and attaches the L2/L3/L4 dissection of a representative
-// frame. It knows nothing about HMS — the decode/analyze/render steps are the caller's.
+// frame. It knows nothing about layered AES — the decode/analyze/render steps are the caller's.
 package capture
 
 import (
@@ -36,10 +36,10 @@ func dbg(f string, a ...any) {
 // Options configures a live capture, or an offline read when PcapFile is set.
 type Options struct {
 	Iface      string
-	PcapFile   string        // if set, read this .pcap instead of a live interface
-	BPF        string        // e.g. "tcp port 3030"
-	ServerPort int           // used to tell request (→port) from response (←port)
-	Snaplen    int32         // 0 -> 65535
+	PcapFile   string          // if set, read this .pcap instead of a live interface
+	BPF        string          // e.g. "tcp port 3030"
+	ServerPort int             // used to tell request (→port) from response (←port)
+	Snaplen    int32           // 0 -> 65535
 	Stop       <-chan struct{} // close to stop a live capture (nil = run until source ends)
 }
 

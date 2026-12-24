@@ -15,7 +15,7 @@ import (
 	"netscope/internal/render"
 )
 
-// Full-pipeline check with NO pcap: take the real HMS golden vector, run it through
+// Full-pipeline check with NO pcap: take the real layered AES golden vector, run it through
 // profile.Decode -> analyze.Run -> render.Terminal, and assert the stacked output
 // carries the peeled layers, the decrypted fields, and the ECB weakness finding.
 // Skips when the (gitignored) fixture is absent.
@@ -43,11 +43,11 @@ func TestFullPipeline(t *testing.T) {
 		h.Set(k, val)
 	}
 	ex := &core.Exchange{
-		Time: time.Now(), Method: "GET", URL: "/api/guest/hotels", Proto: "HTTP/1.1",
+		Time: time.Now(), Method: "GET", URL: "/api/items", Proto: "HTTP/1.1",
 		Status: "200 OK", ReqHeaders: h, RespBody: []byte(v.RespBody),
 	}
 
-	prof := profile.NewHMS(profile.HMSConfig{SecretKey: fx.SecretKey, PlatformKeys: fx.PlatformKeys})
+	prof := profile.NewLayered(profile.LayeredConfig{SecretKey: fx.SecretKey, PlatformKeys: fx.PlatformKeys})
 	prof.Decode(ex)
 	analyze.Run(analyze.Default(analyze.Config{SecretKey: fx.SecretKey}), ex)
 
@@ -58,10 +58,10 @@ func TestFullPipeline(t *testing.T) {
 	for _, want := range []string{
 		"AES Layer 1 — SECRET_KEY envelope",
 		"request payload",
-		"actionPerformerURDD",       // decrypted request field
-		"AES — response data",       // response cipher layer
-		"response payload",          // decrypted response
-		"AES-ECB in use",            // ecb analyzer fired
+		"actionPerformerURDD", // decrypted request field
+		"AES — response data", // response cipher layer
+		"response payload",    // decrypted response
+		"AES-ECB in use",      // ecb analyzer fired
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("pipeline output missing %q\n----\n%s", want, out)

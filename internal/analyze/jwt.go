@@ -12,7 +12,7 @@ import (
 	"netscope/internal/core"
 )
 
-// JWT decodes the HMS access token, prints its claims, and — because we hold the
+// JWT decodes the layered AES access token, prints its claims, and — because we hold the
 // SECRET_KEY — verifies the HS256 signature and flags tampering/expiry. The backend
 // signs with jsonwebtoken using SECRET_KEY as the raw HMAC key (not the AES-padded key).
 type JWT struct{ secret string }

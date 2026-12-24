@@ -8,25 +8,25 @@ import (
 	"netscope/internal/core"
 )
 
-// HMSConfig carries the static keys copied from the HMS env. No DB, no guessing.
-type HMSConfig struct {
+// LayeredConfig carries the static keys for the layered AES profile. No DB, no guessing.
+type LayeredConfig struct {
 	SecretKey    string            `json:"secretKey"`
 	PlatformKeys map[string]string `json:"platformKeys"` // "PlatformName|PlatformVersion" -> key
 }
 
-// HMS decodes the HMS two-layer AES-ECB onion.
+// Layered decodes a two-layer AES-ECB onion.
 //
 //	request  : encryptedRequest = AES(SECRET_KEY, { reqData, encryptionDetails })
 //	           reqData          = AES(composite, <real request JSON>)   (may be absent)
 //	response : envelope.data    = AES(composite, <real response JSON>)  (single layer)
 //	composite = accessToken(if present) + platformKey
-type HMS struct{ cfg HMSConfig }
+type Layered struct{ cfg LayeredConfig }
 
-func NewHMS(cfg HMSConfig) *HMS { return &HMS{cfg: cfg} }
+func NewLayered(cfg LayeredConfig) *Layered { return &Layered{cfg: cfg} }
 
-func (HMS) Name() string { return "hms" }
+func (Layered) Name() string { return "layered" }
 
-type hmsEnvelope struct {
+type layeredEnvelope struct {
 	ReqData           string `json:"reqData"`
 	EncryptionDetails struct {
 		AccessToken     string `json:"accessToken"`
@@ -35,7 +35,7 @@ type hmsEnvelope struct {
 	} `json:"encryptionDetails"`
 }
 
-func (h *HMS) Decode(ex *core.Exchange) {
+func (h *Layered) Decode(ex *core.Exchange) {
 	cipher := ciphertextFromRequest(ex.ReqHeaders, ex.ReqBody)
 	if cipher == "" {
 		// Unencrypted (PUBLIC_PLATFORM) endpoint — show bodies as-is.
@@ -51,7 +51,7 @@ func (h *HMS) Decode(ex *core.Exchange) {
 		ex.ReqLayers = []core.Layer{env}
 		return
 	}
-	var e hmsEnvelope
+	var e layeredEnvelope
 	if err := json.Unmarshal(plain1, &e); err != nil {
 		env.Note = "envelope parse failed: " + err.Error()
 		ex.ReqLayers = []core.Layer{env}
@@ -144,10 +144,10 @@ func candLabels(cands []candidate) string {
 	return strings.Join(l, " | ")
 }
 
-// BuildEncryptedRequest constructs an HMS `encryptedRequest` ciphertext from a plaintext
+// BuildEncryptedRequest constructs a layered `encryptedRequest` ciphertext from a plaintext
 // payload and the configured keys — the inverse of Decode. Used by cmd/replay to re-wrap a
 // (possibly mutated) request with the real keys. accessToken may be "" for public endpoints.
-func (h *HMS) BuildEncryptedRequest(platformName, platformVersion, accessToken string, payload any) (string, error) {
+func (h *Layered) BuildEncryptedRequest(platformName, platformVersion, accessToken string, payload any) (string, error) {
 	inner, err := json.Marshal(payload)
 	if err != nil {
 		return "", err
@@ -168,7 +168,7 @@ func (h *HMS) BuildEncryptedRequest(platformName, platformVersion, accessToken s
 	return encryptECB(envelope, h.cfg.SecretKey)
 }
 
-func (h *HMS) decodeResponse(ex *core.Exchange, cands []candidate, chosen *candidate) {
+func (h *Layered) decodeResponse(ex *core.Exchange, cands []candidate, chosen *candidate) {
 	if len(ex.RespBody) == 0 {
 		return
 	}

@@ -50,10 +50,10 @@ func main() {
 		cfg.BPF = fmt.Sprintf("tcp port %d", cfg.ServerPort)
 	}
 
-	prof := profile.New(cfg.Profile, cfg.HMS)
+	prof := profile.New(cfg.Profile, cfg.Layered)
 	var ans []core.Analyzer
 	if cfg.Analyzers {
-		ans = analyze.Default(analyze.Config{SecretKey: cfg.HMS.SecretKey})
+		ans = analyze.Default(analyze.Config{SecretKey: cfg.Layered.SecretKey})
 	}
 
 	src := cfg.Iface

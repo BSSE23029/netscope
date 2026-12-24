@@ -8,7 +8,7 @@ receives kernel-**reassembled** L7 streams, so it can never show L2–L4 (MAC, s
 the hex dump). A sniffer also needs no CA trust and nothing in the data path — the client
 just uses the backend's IP normally. The genuinely hard parts (live capture, TCP
 reassembly) are handled by `gopacket`; HTTP parsing is Go's stdlib. The bespoke code is the
-dissection **renderer** (deliberately hand-written so every byte is explained) and the HMS
+dissection **renderer** (deliberately hand-written so every byte is explained) and the layered AES
 AES onion — which no proxy library does, because the ciphertext is app-layer inside the body.
 
 ## The OSI layers it shows
@@ -35,7 +35,7 @@ internal/dissect # GENERIC: Ethernet/IP/TCP/TLS field decode + annotated hex dum
 internal/render  # GENERIC: terminal stacked view + per-day JSONL + devtools summary line
 internal/analyze # GENERIC: passive analyzers (jwt, ecb, secrets, session)
 internal/config  # GENERIC: .env / config.json / NETSCOPE_* resolution
-internal/profile # profile.go (interface + Passthrough) + hms.go  ← the ONLY project-specific file
+internal/profile # profile.go (interface + Passthrough) + layered.go  ← the ONLY project-specific file
 internal/core    # shared types (Exchange, Layer, PacketView, Finding, Profile, Analyzer)
 ```
 

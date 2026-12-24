@@ -13,7 +13,7 @@ import (
 	"netscope/internal/core"
 )
 
-// Golden test against a REAL request/response captured from the HMS backend
+// Golden test against a recorded request/response
 // (docs/response-localization/localhost.har), decrypted here with the real keys.
 // The fixture carries the SECRET_KEY, so testdata/golden.json is gitignored and the
 // test skips when it is absent. Regenerate it with the node snippet in README.
@@ -39,7 +39,7 @@ func lastJSONLayer(ls []core.Layer) (core.Layer, bool) {
 	return core.Layer{}, false
 }
 
-func TestHMSGolden(t *testing.T) {
+func TestLayeredGolden(t *testing.T) {
 	path := filepath.Join("testdata", "golden.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -49,7 +49,7 @@ func TestHMSGolden(t *testing.T) {
 	if err := json.Unmarshal(raw, &fx); err != nil {
 		t.Fatalf("bad fixture: %v", err)
 	}
-	p := NewHMS(HMSConfig{SecretKey: fx.SecretKey, PlatformKeys: fx.PlatformKeys})
+	p := NewLayered(LayeredConfig{SecretKey: fx.SecretKey, PlatformKeys: fx.PlatformKeys})
 
 	for _, v := range fx.Vectors {
 		t.Run(v.Name, func(t *testing.T) {
@@ -106,7 +106,7 @@ func TestECBRepeatedBlocks(t *testing.T) {
 // TestBuildRoundTrip: encrypt a payload with BuildEncryptedRequest, then Decode it back,
 // proving the encrypt/decrypt sides agree (the basis of cmd/replay).
 func TestBuildRoundTrip(t *testing.T) {
-	p := NewHMS(HMSConfig{SecretKey: "devsecret", PlatformKeys: map[string]string{"Web_App|1.0.0": "UBS_DEV"}})
+	p := NewLayered(LayeredConfig{SecretKey: "devsecret", PlatformKeys: map[string]string{"Web_App|1.0.0": "demo-key"}})
 	payload := map[string]any{"actionPerformerURDD": float64(5671), "userId": float64(317), "tampered": true}
 	cipher, err := p.BuildEncryptedRequest("Web_App", "1.0.0", "", payload)
 	if err != nil {
@@ -129,7 +129,7 @@ func TestBuildRoundTrip(t *testing.T) {
 //	PUBLIC_ENCRYPTED platformEncryption:true    -> composite = platformKey
 //	AUTH             +accessToken:true          -> composite = accessToken + platformKey
 func TestThreeModes(t *testing.T) {
-	p := NewHMS(HMSConfig{SecretKey: "devsecret", PlatformKeys: map[string]string{"Web_App|1.0.0": "UBS_DEV"}})
+	p := NewLayered(LayeredConfig{SecretKey: "devsecret", PlatformKeys: map[string]string{"Web_App|1.0.0": "demo-key"}})
 	payload := map[string]any{"actionPerformerURDD": float64(5671)}
 
 	t.Run("PUBLIC plain", func(t *testing.T) {
@@ -179,11 +179,11 @@ func TestThreeModes(t *testing.T) {
 // it must fall back to the platform key and still decrypt, while still surfacing the token
 // for the jwt analyzer.
 func TestPublicEndpointWithStrayToken(t *testing.T) {
-	p := NewHMS(HMSConfig{SecretKey: "devsecret", PlatformKeys: map[string]string{"Web_App|1.0.0": "UBS_DEV"}})
+	p := NewLayered(LayeredConfig{SecretKey: "devsecret", PlatformKeys: map[string]string{"Web_App|1.0.0": "demo-key"}})
 
 	reqPayload := map[string]any{"q": "sort"}
 	rb, _ := json.Marshal(reqPayload)
-	reqData, _ := encryptECB(rb, "UBS_DEV") // public: platformKey only
+	reqData, _ := encryptECB(rb, "demo-key") // public: platformKey only
 	env, _ := json.Marshal(map[string]any{
 		"reqData":           reqData,
 		"encryptionDetails": map[string]any{"PlatformName": "Web_App", "PlatformVersion": "1.0.0"},
@@ -192,7 +192,7 @@ func TestPublicEndpointWithStrayToken(t *testing.T) {
 
 	respPayload := map[string]any{"return": []any{float64(1), float64(2)}}
 	rpb, _ := json.Marshal(respPayload)
-	respData, _ := encryptECB(rpb, "UBS_DEV") // response also platformKey only
+	respData, _ := encryptECB(rpb, "demo-key") // response also platformKey only
 	respEnv, _ := json.Marshal(map[string]any{"success": true, "data": respData})
 
 	h := hdr("encryptedrequest", cipher)

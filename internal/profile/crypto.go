@@ -6,7 +6,7 @@ import (
 	"errors"
 )
 
-// adjustKey mirrors backend Services/SysFunctions/Encryption/aes.js: the key string's
+// adjustKey fits a key to AES-256: the key string's
 // UTF-8 bytes are truncated to 32 or right-padded with '0' (0x30) to 32. AES-256.
 func adjustKey(key string) []byte {
 	b := []byte(key)

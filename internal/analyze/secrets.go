@@ -8,8 +8,8 @@ import (
 )
 
 // Secrets flags sensitive fields that surface in decrypted bodies — what a wire
-// attacker holding the platform key would harvest. The HMS LoginWithPassword flow
-// sends the password in plaintext (behind AES only), so this fires there.
+// attacker holding the platform key would harvest. It fires
+// when a password or token is readable after decoding.
 type Secrets struct{}
 
 func (Secrets) Name() string { return "secrets" }

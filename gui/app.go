@@ -59,11 +59,11 @@ func (a *App) loadUserConfig() {
 		return
 	}
 	var u struct {
-		Iface      string            `json:"iface"`
-		ServerPort int               `json:"serverPort"`
-		Profile    string            `json:"profile"`
-		Analyzers  *bool             `json:"analyzers"`
-		HMS        profile.HMSConfig `json:"hms"`
+		Iface      string                `json:"iface"`
+		ServerPort int                   `json:"serverPort"`
+		Profile    string                `json:"profile"`
+		Analyzers  *bool                 `json:"analyzers"`
+		Layered    profile.LayeredConfig `json:"layered"`
 	}
 	if json.Unmarshal(b, &u) != nil {
 		return
@@ -80,11 +80,11 @@ func (a *App) loadUserConfig() {
 	if u.Analyzers != nil {
 		a.cfg.Analyzers = *u.Analyzers
 	}
-	if u.HMS.SecretKey != "" {
-		a.cfg.HMS.SecretKey = u.HMS.SecretKey
+	if u.Layered.SecretKey != "" {
+		a.cfg.Layered.SecretKey = u.Layered.SecretKey
 	}
-	if u.HMS.PlatformKeys != nil {
-		a.cfg.HMS.PlatformKeys = u.HMS.PlatformKeys
+	if u.Layered.PlatformKeys != nil {
+		a.cfg.Layered.PlatformKeys = u.Layered.PlatformKeys
 	}
 	a.userCfgSet = true
 }
@@ -106,8 +106,8 @@ func (a *App) SaveConfig(in ConfigInput) string {
 	if in.ServerPort > 0 {
 		a.cfg.ServerPort = in.ServerPort
 	}
-	a.cfg.HMS.SecretKey = in.SecretKey
-	a.cfg.HMS.PlatformKeys = in.PlatformKeys
+	a.cfg.Layered.SecretKey = in.SecretKey
+	a.cfg.Layered.PlatformKeys = in.PlatformKeys
 	a.cfg.Analyzers = in.Analyzers
 	cfg := a.cfg
 	a.mu.Unlock()
@@ -115,7 +115,7 @@ func (a *App) SaveConfig(in ConfigInput) string {
 	blob := map[string]any{
 		"iface": cfg.Iface, "serverPort": cfg.ServerPort,
 		"profile": cfg.Profile, "analyzers": cfg.Analyzers,
-		"hms": map[string]any{"secretKey": cfg.HMS.SecretKey, "platformKeys": cfg.HMS.PlatformKeys},
+		"layered": map[string]any{"secretKey": cfg.Layered.SecretKey, "platformKeys": cfg.Layered.PlatformKeys},
 	}
 	b, _ := json.MarshalIndent(blob, "", "  ")
 	if err := os.MkdirAll(filepath.Dir(userConfigPath()), 0o700); err != nil {
@@ -198,8 +198,8 @@ func (a *App) GetSettings() Settings {
 	return Settings{
 		Iface: a.cfg.Iface, ServerPort: a.cfg.ServerPort, BPF: a.bpf(),
 		Profile: a.cfg.Profile, Analyzers: a.cfg.Analyzers, LogDir: a.cfg.LogDir,
-		SchemaVersion: core.SchemaVersion, HasKeys: a.cfg.HMS.SecretKey != "",
-		SecretKey: a.cfg.HMS.SecretKey, PlatformKeys: a.cfg.HMS.PlatformKeys,
+		SchemaVersion: core.SchemaVersion, HasKeys: a.cfg.Layered.SecretKey != "",
+		SecretKey: a.cfg.Layered.SecretKey, PlatformKeys: a.cfg.Layered.PlatformKeys,
 		EnvPath: a.envPath, UserCfgSet: a.userCfgSet, Running: running,
 	}
 }
@@ -235,10 +235,10 @@ func (a *App) start(opt capture.Options) string {
 	a.mu.Unlock()
 	opt.Stop = stop
 
-	prof := profile.New(a.cfg.Profile, a.cfg.HMS)
+	prof := profile.New(a.cfg.Profile, a.cfg.Layered)
 	var ans []core.Analyzer
 	if a.cfg.Analyzers {
-		ans = analyze.Default(analyze.Config{SecretKey: a.cfg.HMS.SecretKey})
+		ans = analyze.Default(analyze.Config{SecretKey: a.cfg.Layered.SecretKey})
 	}
 
 	runtime.EventsEmit(a.ctx, "capture-started", srcLabel(opt))

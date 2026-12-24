@@ -23,8 +23,8 @@ const (
 )
 
 // End-to-end over a crafted pcap: build a real TCP stream (Ethernet/IPv4/TCP) carrying
-// the golden HMS request + response, write it to a .pcap, then run the offline capture
-// path and assert it reassembles the HTTP, dissects L2/L3/L4, and (via the HMS profile)
+// the golden layered AES request + response, write it to a .pcap, then run the offline capture
+// path and assert it reassembles the HTTP, dissects L2/L3/L4, and (via the layered AES profile)
 // decrypts the payloads. No root, no live server — exercises the whole pipeline.
 func TestOfflineCaptureE2E(t *testing.T) {
 	fxPath := filepath.Join("..", "profile", "testdata", "golden.json")
@@ -47,7 +47,7 @@ func TestOfflineCaptureE2E(t *testing.T) {
 
 	// Build the raw HTTP request/response bytes.
 	var reqHead strings.Builder
-	reqHead.WriteString("GET /api/guest/hotels?language_code=en HTTP/1.1\r\nHost: 127.0.0.1\r\n")
+	reqHead.WriteString("GET /api/items?language_code=en HTTP/1.1\r\nHost: 127.0.0.1\r\n")
 	for k, val := range v.ReqHeaders {
 		reqHead.WriteString(k + ": " + val + "\r\n")
 	}
@@ -72,7 +72,7 @@ func TestOfflineCaptureE2E(t *testing.T) {
 	ex := got[0]
 
 	// HTTP reassembled
-	if ex.Method != "GET" || !strings.Contains(ex.URL, "/api/guest/hotels") {
+	if ex.Method != "GET" || !strings.Contains(ex.URL, "/api/items") {
 		t.Fatalf("bad request line: %s %s", ex.Method, ex.URL)
 	}
 	if !strings.Contains(ex.Status, "200") || len(ex.RespBody) != len(v.RespBody) {
@@ -90,8 +90,8 @@ func TestOfflineCaptureE2E(t *testing.T) {
 		t.Fatalf("connection ports wrong: %d -> %d", ex.SrcPort, ex.DstPort)
 	}
 
-	// HMS decode over the reassembled bytes
-	profile.NewHMS(profile.HMSConfig{SecretKey: fx.SecretKey, PlatformKeys: fx.PlatformKeys}).Decode(ex)
+	// layered AES decode over the reassembled bytes
+	profile.NewLayered(profile.LayeredConfig{SecretKey: fx.SecretKey, PlatformKeys: fx.PlatformKeys}).Decode(ex)
 	if !hasJSONLayerWithKey(ex.RespLayers, "return") {
 		t.Fatalf("response did not decrypt to a {return:...} payload; layers=%d", len(ex.RespLayers))
 	}

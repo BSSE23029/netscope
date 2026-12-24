@@ -79,7 +79,7 @@ app.innerHTML = `
       <label>Server port<input id="s-port" class="pill" placeholder="3030" /></label>
       <label>SECRET_KEY<input id="s-secret" class="pill" placeholder="backend SECRET_KEY" /></label>
       <label>Platform keys (JSON: "Name|Version" → key)
-        <textarea id="s-pkeys" class="area" spellcheck="false" placeholder='{"Web_App|1.0.0":"UBS_DEV"}'></textarea></label>
+        <textarea id="s-pkeys" class="area" spellcheck="false" placeholder='{"Web_App|1.0.0":"demo-key"}'></textarea></label>
       <label class="row-check"><input type="checkbox" id="s-analyzers" /> Run security analyzers</label>
       <div class="card-actions">
         <button id="s-cancel" class="pill ghost">Cancel</button>
