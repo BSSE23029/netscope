@@ -3,6 +3,8 @@
   <img src=".github/banner-light.svg" alt="netscope: see every byte of a request, from the wire to the JSON" width="100%">
 </picture></h1>
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25599656.svg)](https://doi.org/10.5281/zenodo.25599656)
+
 **See every byte of an HTTP request, from the wire to the JSON.** netscope listens to traffic on your machine, puts the packets back together, and explains each exchange layer by layer. There's no proxy to set up and nothing to change in your app.
 
 > Use it only on systems you own or have permission to inspect. Its logs contain full request and response bodies.
