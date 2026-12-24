@@ -64,6 +64,8 @@ Copy `.env.example` to `.env`. The ones you'll use most:
 
 [Architecture](docs/architecture.md) · [Analyzers](docs/analyzers.md) · [Log format](docs/jsonl-schema.md) · [Protocols](docs/protocol-coverage.md)
 
+Built by [Mukarram Raza](https://razadev.pages.dev/), software engineer. See it with the rest of my [work](https://razadev.pages.dev/work/#p-netscope).
+
 ## License
 
 [MIT](LICENSE)
